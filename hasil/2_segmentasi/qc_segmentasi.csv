@@ -1,0 +1,7 @@
+kelas,sumber,jumlah,berhasil,gagal,persen_berhasil
+Normal,NLM,406,392,14,96.6
+Normal,RSNA,3094,2994,100,96.8
+TB,Belarus,305,287,18,94.1
+TB,NLM,388,357,31,92.0
+Normal,SEMUA,3500,3386,114,96.7
+TB,SEMUA,693,644,49,92.9

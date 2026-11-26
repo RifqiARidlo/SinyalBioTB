@@ -1,0 +1,17 @@
+# lingkungan Python (dibuat ulang oleh siapkan_env.bat)
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# dataset rontgen (±700 MB): unduh sendiri, lihat PANDUAN.md
+TB_Chest_Radiography_Database/
+data_uji_holdout/
+
+# data dan hasil uji sintetis (dibuat ulang oleh uji_sintetis.bat)
+data_uji/
+hasil_uji/
+
+# file besar / pribadi
+*.zip
+*.pptx

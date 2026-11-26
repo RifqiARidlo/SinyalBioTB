@@ -1,0 +1,13 @@
+fitur,arti,rata2_latih,sd_latih,bobot
+kanan_glcm_homogen,paru kanan: kemiripan piksel bertetangga; tinggi = tekstur halus/rata,0.7162552735006456,0.04570944986811703,1.750029017153434
+kanan_kasar_lokal,"paru kanan: kekasaran lokal (std jendela 7x7, persentil 90); tinggi = ada bercak kecil",0.2911969980543131,0.058505960879787516,1.1762210779475988
+kiri_luas,paru kiri: luas paru dibanding kotak toraks; kecil = paru menyusut atau tertutup bercak,0.11958955923730344,0.03537068020981696,1.02114565403267
+asim_median,selisih |kanan − kiri|: nilai tengah kecerahan dibanding toraks (z); tinggi = paru lebih putih/opak,0.12682697672378326,0.15179763439260383,0.7420881401432792
+asim_luas,selisih |kanan − kiri|: luas paru dibanding kotak toraks; kecil = paru menyusut atau tertutup bercak,0.021324472508372015,0.021545749394623087,0.7151316607646662
+kiri_kasar_lokal,"paru kiri: kekasaran lokal (std jendela 7x7, persentil 90); tinggi = ada bercak kecil",0.3078619771195924,0.06355299395036709,0.3689041771675866
+kanan_luas,paru kanan: luas paru dibanding kotak toraks; kecil = paru menyusut atau tertutup bercak,0.13131797750563706,0.036061521463158865,-0.3394633112260364
+kanan_std,"paru kanan: sebaran kecerahan (0-255); besar = paru belang (bercak, kavitas)",22.292323918235915,5.390190617374392,0.24721339018478458
+kiri_glcm_homogen,paru kiri: kemiripan piksel bertetangga; tinggi = tekstur halus/rata,0.717524571024811,0.04637540984649748,0.2128783726940361
+kiri_std,"paru kiri: sebaran kecerahan (0-255); besar = paru belang (bercak, kavitas)",23.85298490801648,6.312752958955565,-0.12717814795994115
+kanan_median,paru kanan: nilai tengah kecerahan dibanding toraks (z); tinggi = paru lebih putih/opak,-0.8458437712650243,0.22602952223178463,0.07429508320501264
+kiri_median,paru kiri: nilai tengah kecerahan dibanding toraks (z); tinggi = paru lebih putih/opak,-0.8697742619440195,0.2375931943553096,-0.045205921483120165

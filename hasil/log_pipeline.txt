@@ -1,0 +1,32 @@
+[16:52:19] Dataset: TB_Chest_Radiography_Database | hasil: hasil | 15 proses paralel
+[16:52:24] Tahap 0 (Mia): 4200 citra ditemukan (700 TB, 3500 Normal)
+[16:53:07]   baca + pHash: 500/4200
+[16:53:20]   baca + pHash: 1000/4200
+[16:53:33]   baca + pHash: 1500/4200
+[16:53:46]   baca + pHash: 2000/4200
+[16:53:58]   baca + pHash: 2500/4200
+[16:54:10]   baca + pHash: 3000/4200
+[16:54:22]   baca + pHash: 3500/4200
+[16:54:31]   baca + pHash: 4000/4200
+[16:54:32]   baca + pHash: 4200/4200
+[16:54:59]   kembar: 112 pasangan, 7 identik, 7 citra dibuang
+[16:54:59]   latih: 554 TB + 2800 Normal | uji: 139 TB + 700 Normal | grup bocor: 0
+[16:54:59]   baseline 'selalu Normal' = akurasi 83.5%
+[16:54:59] Tahap 1-3: pra-proses, segmentasi, fitur untuk setiap citra
+[16:55:38]   pra-proses + segmentasi + fitur: 500/4193
+[16:55:40]   pra-proses + segmentasi + fitur: 1000/4193
+[16:55:42]   pra-proses + segmentasi + fitur: 1500/4193
+[16:55:44]   pra-proses + segmentasi + fitur: 2000/4193
+[16:55:47]   pra-proses + segmentasi + fitur: 2500/4193
+[16:55:49]   pra-proses + segmentasi + fitur: 3000/4193
+[16:55:51]   pra-proses + segmentasi + fitur: 3500/4193
+[16:55:52]   pra-proses + segmentasi + fitur: 4000/4193
+[16:55:53]   pra-proses + segmentasi + fitur: 4193/4193
+[16:55:53] Tahap 1 (Afif): rumus manual vs OpenCV pada 6 contoh -> beda resize maks 1, beda Gaussian maks 1 level
+[16:55:53] Tahap 2 (Ridlo): Normal: 3386/3500 berhasil (96.7%)
+[16:55:53] Tahap 2 (Ridlo): TB: 644/693 berhasil (92.9%)
+[16:55:53] Tahap 3 (Arya): fitur paling memisahkan di data latih: kiri_glcm_homogen (AUC 0.77), kanan_glcm_homogen (AUC 0.77), asim_median (AUC 0.73)
+[16:55:53] Tahap 4 (Wuli): LR dilatih pada 3224 citra (518 TB). Threshold 0.425 -> sens latih 0.902, spes latih 0.874
+[16:55:54] Tahap 5 (Bryan): data uji 806 citra -> AUC 0.950, akurasi 0.885, sens 0.865, spes 0.888; AUC subset NLM 0.9488888888888889
+[16:55:55] Demo: hasil\demo_paru.html
+[16:55:55] SELESAI dalam 3.6 menit

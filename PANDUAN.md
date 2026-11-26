@@ -1,0 +1,99 @@
+# Mengolah Citra Mengekstrak Fitur untuk Paru
+
+Deteksi TB dari rontgen dada dengan pipeline yang bisa dijelaskan langkah demi langkah:
+**pra-proses → segmentasi paru (Otsu) → 12 fitur → Logistic Regression → evaluasi**.
+Setiap tahap dikerjakan dan dijelaskan oleh satu orang. Ini alat belajar, bukan alat diagnosis.
+
+Penjelasan lengkap (rumus, matriks piksel, animasi Otsu, tanya-jawab ujian) ada di **`hasil\demo_paru.html`**.
+Buka lewat menu 1. Tab **Pipeline** mengikuti satu rontgen melewati 11 tahap: setiap tahap menunjukkan input vs output,
+nilai piksel, matriks, peta selisih, rumus, dan tombol hitung di titik yang diklik. Kotak AUC/akurasi/sensitivitas/spesifisitas
+di bagian atas bisa diklik untuk melihat rumus dengan angka asli. Tombol **Kelas & kondisi paru** menjelaskan isi tiap kelas.
+Setiap tab juga menampilkan potongan kode Python yang benar-benar dijalankan.
+
+## Mulai cepat
+
+1. Instal **Python 3.11** dari https://www.python.org/downloads/windows/. Di layar pertama installer,
+   **centang "Add python.exe to PATH"**. Cukup sekali per laptop.
+2. Klik dua kali **`MULAI.bat`**. Pada pemakaian pertama library terinstal otomatis (perlu internet, ±3–5 menit).
+3. Pilih menu:
+
+| Menu | Isi |
+|---|---|
+| 1 | Demo semua tahap di browser (`hasil\demo_paru.html`) |
+| 2 | Aplikasi uji (localhost:8501): drag-and-drop satu rontgen atau pilih dari `data_uji_holdout\`. Kartu SUSPEK TB / Tidak suspek, lalu tab 0 Pipeline 11 tahap (input vs output, matriks 7×7, peta selisih, rumus, hitungan di titik yang dipilih slider x/y), 1 Pra-proses, 2 Segmentasi Otsu (slider t + histogram σ²_B), 3 Fitur, 4 Keputusan LR (kalkulator y), 5 Evaluasi AUC & akurasi (slider threshold, ROC), Kelas & kondisi paru. Setiap tab punya kode Python aslinya |
+| 3 | Jalankan pipeline penuh dengan dataset asli (±1–3 menit) |
+| 4 | Uji instalasi dengan 160 rontgen sintetis (±30 detik) |
+| 5 | Bungkus folder menjadi ZIP untuk dibagikan |
+
+Kalau ZIP yang kamu terima sudah berisi folder `hasil`, menu 1 dan 2 langsung bisa dipakai.
+Untuk menu 3, dataset Kaggle *Tuberculosis (TB) Chest X-ray Database* ditaruh di `TB_Chest_Radiography_Database\`
+(berisi `Normal\`, `Tuberculosis\`, dan file metadata .xlsx). Bila folder itu tidak ada, program menanyakan lokasinya.
+
+## Pembagian tugas
+
+| Tahap | Orang | File | Isi |
+|---|---|---|---|
+| 0 Data | Mia | `paru/tahap0_data.py` | inventaris, gambar kembar (pHash + Hamming), kelas timpang, bagi 80/20 sekali (bertingkat, kembar satu sisi) |
+| 1 Pra-proses | Afif | `paru/tahap1_praproses.py` | grayscale Y = 0,299R + 0,587G + 0,114B, resize 512→256 (rata-rata 2×2), CLAHE (clip 8), Gaussian σ = 2 |
+| 2 Segmentasi | Ridlo | `paru/tahap2_segmentasi.py` | Otsu 1 → batas toraks + garis tengah; Otsu 2 di kotak → kupas tepi + buang udara luar → closing → 2 terbesar → isi lubang; QC |
+| 3 Fitur | Arya | `paru/tahap3_fitur.py` | per paru: median z, std, GLCM homogenitas, kekasaran lokal, luas; asimetri luas & median (12 fitur) |
+| 4 Model | Wuli | `paru/tahap4_model.py` | standardisasi (data latih), Logistic Regression C = 1 balanced, threshold sensitivitas 90% di data latih |
+| 5 Evaluasi | Bryan | `paru/tahap5_evaluasi.py` | confusion matrix, akurasi, sensitivitas, spesifisitas, AUC + bootstrap, AUC per sumber, galeri FN/FP |
+
+File bersama: `paru/config.py` (semua parameter + alasan), `paru/satu_citra.py` (tahap 1→3 untuk satu citra),
+`run_pipeline.py` (menjalankan semuanya), `app_uji.py` (aplikasi), `paru/demo.py` + `paru/demo_template.html` (demo).
+
+## Hasil saat ini (data uji, 806 citra)
+
+| Metrik | Nilai |
+|---|---|
+| AUC | 0,950 |
+| Sensitivitas | 86,5% |
+| Spesifisitas | 88,8% |
+| Akurasi | 88,5% (model "selalu Normal": 83,5%, sensitivitas 0%) |
+| AUC subset NLM (satu sumber, dua kelas) | 0,949 |
+| Segmentasi berhasil | TB 92,9%, Normal 96,7% (yang gagal tidak dipakai) |
+
+AUC di subset NLM hampir sama dengan AUC keseluruhan. Artinya model tidak sekadar mengenali asal rumah sakit.
+Threshold dipilih di data latih untuk sensitivitas 90%; di data uji tercapai 86,5%.
+
+## Keputusan desain yang perlu disebut saat presentasi
+
+- **Fitur dari citra resize, bukan CLAHE.** CLAHE meratakan kecerahan per petak, sehingga paru yang memutih karena TB
+  bisa terlihat normal. CLAHE dan Gaussian hanya dipakai untuk membantu Otsu.
+- **12 fitur dipilih dari 15 kandidat sederhana** dengan cross-validation di data latih saja (data uji tidak dipakai).
+  Versi pertama (z-score di dalam paru, entropi, kontras) hanya mencapai AUC ±0,67, karena menormalkan di dalam paru
+  menghapus informasi "paru lebih putih".
+- **Tanpa zona dan tanpa deep learning**, supaya setiap langkah bisa dihitung dan dijelaskan dengan tangan.
+- **Kupas tepi** (Ridlo): dari setiap sisi kotak toraks berjalan ke dalam; piksel gelap sebelum menabrak dinding dada
+  dibuang (dari atas/bawah paling dalam 15% tinggi kotak, karena puncak paru bisa menyentuh tepi atas). Tanpa langkah ini 61% masker bocor ke daerah gelap di pinggir foto (bukan paru), dan AUC hanya 0,878.
+- **Segmentasi gagal tidak dipakai** (TB 7,1%, Normal 3,3%). TB berat lebih sering gagal karena paru tidak lagi gelap,
+  jadi angka evaluasi sedikit optimistis untuk kasus berat. Tidak ada kotak cadangan.
+
+## Hasil yang ditulis
+
+```
+hasil\
+  demo_paru.html                    halaman penjelasan semua tahap
+  ringkasan.json                    semua angka ringkas
+  0_data\pembagian.csv              citra dipakai + latih/uji + grup kembar
+  0_data\pasangan_kembar.csv
+  2_segmentasi\qc_segmentasi.csv    berhasil/gagal per kelas dan sumber
+  2_segmentasi\segmentasi_gagal.csv
+  3_fitur\fitur.csv                 12 fitur semua citra
+  3_fitur\statistik_fitur_latih.csv
+  4_model\model.pkl, bobot_model.csv
+  5_evaluasi\skor_uji.csv, kinerja_per_sumber.csv
+data_uji_holdout\TB, \Normal        salinan citra uji untuk dicoba di aplikasi
+```
+
+## Masalah umum
+
+| Gejala | Solusi |
+|---|---|
+| "Python tidak ditemukan" | Instal Python dari python.org, centang Add to PATH, buka ulang jendela |
+| Instalasi library gagal | Perlu internet; hapus folder `.venv` lalu jalankan ulang `MULAI.bat` |
+| "Folder dataset tidak ditemukan" | Tempel path folder dataset saat ditanya (salin dari address bar Explorer) |
+| Menu 1/2: "Belum ada model/demo" | Jalankan menu 3 (data asli) atau menu 4 (sintetis) dulu |
+| Aplikasi tidak terbuka di browser | Buka manual http://localhost:8501; tutup jendela hitam untuk berhenti |
+| Laptop sangat lambat | Ubah `WORKERS=0` menjadi `2` di `jalankan_pipeline.bat` |

@@ -1,0 +1,15 @@
+[server]
+# Browser dibuka oleh buka_aplikasi.bat; headless juga mencegah pertanyaan email saat pertama jalan.
+headless = true
+port = 8501
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+# biru-pink, sama dengan demo HTML: pink = TB, biru = Normal
+base = "dark"
+primaryColor = "#e8407f"
+backgroundColor = "#0f1430"
+secondaryBackgroundColor = "#1a2150"
+textColor = "#e6e9ff"

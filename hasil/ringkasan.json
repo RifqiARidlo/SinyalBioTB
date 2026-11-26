@@ -1,0 +1,265 @@
+{
+ "dibuat": "2026-11-25 16:55",
+ "dataset": "TB_Chest_Radiography_Database",
+ "tahap0": {
+  "n_file": 4200,
+  "n_tb_file": 700,
+  "n_normal_file": 3500,
+  "n_tidak_terbaca": 0,
+  "n_pasangan_kembar": 112,
+  "n_identik": 7,
+  "n_kembar_beda_label": 3,
+  "n_dibuang": 7,
+  "n_dipakai": 4193,
+  "n_grup_kembar": 70,
+  "n_citra_dalam_grup": 172,
+  "ukuran": [
+   {
+    "tinggi": 512,
+    "lebar": 512,
+    "n": 4200
+   }
+  ],
+  "kanal": {
+   "3": 3892,
+   "1": 308
+  },
+  "sumber": [
+   {
+    "sumber": "Belarus",
+    "kelas": "TB",
+    "n": 305
+   },
+   {
+    "sumber": "NLM",
+    "kelas": "Normal",
+    "n": 406
+   },
+   {
+    "sumber": "NLM",
+    "kelas": "TB",
+    "n": 388
+   },
+   {
+    "sumber": "RSNA",
+    "kelas": "Normal",
+    "n": 3094
+   }
+  ],
+  "split": [
+   {
+    "bagian": "latih",
+    "kelas": "Normal",
+    "n": 2800
+   },
+   {
+    "bagian": "latih",
+    "kelas": "TB",
+    "n": 554
+   },
+   {
+    "bagian": "uji",
+    "kelas": "Normal",
+    "n": 700
+   },
+   {
+    "bagian": "uji",
+    "kelas": "TB",
+    "n": 139
+   }
+  ],
+  "baseline_selalu_normal": 0.8347245409015025,
+  "grup_bocor": 0,
+  "n_disalin_holdout": 839
+ },
+ "tahap1": {
+  "cek_manual": [
+   {
+    "file": "TB_Chest_Radiography_Database\\Normal\\Normal-1.png",
+    "tinggi": 512,
+    "lebar": 512,
+    "kanal": 3,
+    "dtype": "uint8",
+    "kanal_sama": true,
+    "resize_beda_maks": 1,
+    "gauss_beda_maks": 1
+   },
+   {
+    "file": "TB_Chest_Radiography_Database\\Normal\\Normal-10.png",
+    "tinggi": 512,
+    "lebar": 512,
+    "kanal": 3,
+    "dtype": "uint8",
+    "kanal_sama": true,
+    "resize_beda_maks": 1,
+    "gauss_beda_maks": 1
+   },
+   {
+    "file": "TB_Chest_Radiography_Database\\Normal\\Normal-100.png",
+    "tinggi": 512,
+    "lebar": 512,
+    "kanal": 3,
+    "dtype": "uint8",
+    "kanal_sama": true,
+    "resize_beda_maks": 1,
+    "gauss_beda_maks": 1
+   },
+   {
+    "file": "TB_Chest_Radiography_Database\\Tuberculosis\\Tuberculosis-1.png",
+    "tinggi": 512,
+    "lebar": 512,
+    "kanal": 3,
+    "dtype": "uint8",
+    "kanal_sama": false,
+    "resize_beda_maks": 1,
+    "gauss_beda_maks": 1
+   },
+   {
+    "file": "TB_Chest_Radiography_Database\\Tuberculosis\\Tuberculosis-10.png",
+    "tinggi": 512,
+    "lebar": 512,
+    "kanal": 1,
+    "dtype": "uint8",
+    "resize_beda_maks": 1,
+    "gauss_beda_maks": 1
+   },
+   {
+    "file": "TB_Chest_Radiography_Database\\Tuberculosis\\Tuberculosis-100.png",
+    "tinggi": 512,
+    "lebar": 512,
+    "kanal": 1,
+    "dtype": "uint8",
+    "resize_beda_maks": 1,
+    "gauss_beda_maks": 1
+   }
+  ]
+ },
+ "tahap2": [
+  {
+   "kelas": "Normal",
+   "sumber": "NLM",
+   "jumlah": 406,
+   "berhasil": 392,
+   "gagal": 14,
+   "persen_berhasil": 96.6
+  },
+  {
+   "kelas": "Normal",
+   "sumber": "RSNA",
+   "jumlah": 3094,
+   "berhasil": 2994,
+   "gagal": 100,
+   "persen_berhasil": 96.8
+  },
+  {
+   "kelas": "TB",
+   "sumber": "Belarus",
+   "jumlah": 305,
+   "berhasil": 287,
+   "gagal": 18,
+   "persen_berhasil": 94.1
+  },
+  {
+   "kelas": "TB",
+   "sumber": "NLM",
+   "jumlah": 388,
+   "berhasil": 357,
+   "gagal": 31,
+   "persen_berhasil": 92.0
+  },
+  {
+   "kelas": "Normal",
+   "sumber": "SEMUA",
+   "jumlah": 3500,
+   "berhasil": 3386,
+   "gagal": 114,
+   "persen_berhasil": 96.7
+  },
+  {
+   "kelas": "TB",
+   "sumber": "SEMUA",
+   "jumlah": 693,
+   "berhasil": 644,
+   "gagal": 49,
+   "persen_berhasil": 92.9
+  }
+ ],
+ "tahap4": {
+  "n_latih": 3224,
+  "n_tb": 518,
+  "n_normal": 2706,
+  "threshold": 0.4246811469598989,
+  "sens_latih": 0.9015444015444015,
+  "spes_latih": 0.8739837398373984,
+  "log_loss_latih": 0.30588060613282203,
+  "intercept": -1.3461357391465363,
+  "C": 1.0,
+  "iterasi": 19
+ },
+ "tahap5": {
+  "n_uji": 806,
+  "n_tb": 126,
+  "n_normal": 680,
+  "threshold": 0.4246811469598989,
+  "auc": 0.9503267973856209,
+  "TP": 109,
+  "FN": 17,
+  "TN": 604,
+  "FP": 76,
+  "akurasi": 0.8846153846153846,
+  "sensitivitas": 0.8650793650793651,
+  "spesifisitas": 0.888235294117647,
+  "ci95": {
+   "auc": [
+    0.9334841694976087,
+    0.9654796469815683
+   ],
+   "akurasi": [
+    0.8634925558312656,
+    0.9044665012406948
+   ],
+   "sensitivitas": [
+    0.8,
+    0.9212598425196851
+   ],
+   "spesifisitas": [
+    0.865298077535171,
+    0.9106887941853169
+   ]
+  },
+  "baseline_selalu_normal": 0.8436724565756824,
+  "auc_nlm": 0.9488888888888889
+ },
+ "per_sumber": [
+  {
+   "sumber": "Belarus",
+   "n": 56,
+   "n_tb": 56,
+   "n_normal": 0,
+   "auc": NaN,
+   "akurasi": 0.875,
+   "sensitivitas": 0.875,
+   "spesifisitas": NaN
+  },
+  {
+   "sumber": "NLM",
+   "n": 160,
+   "n_tb": 70,
+   "n_normal": 90,
+   "auc": 0.9488888888888889,
+   "akurasi": 0.8875,
+   "sensitivitas": 0.8571428571428571,
+   "spesifisitas": 0.9111111111111111
+  },
+  {
+   "sumber": "RSNA",
+   "n": 590,
+   "n_tb": 0,
+   "n_normal": 590,
+   "auc": NaN,
+   "akurasi": 0.8847457627118644,
+   "sensitivitas": NaN,
+   "spesifisitas": 0.8847457627118644
+  }
+ ]
+}
