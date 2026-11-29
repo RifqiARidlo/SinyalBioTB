@@ -20,7 +20,7 @@ Setiap tab juga menampilkan potongan kode Python yang benar-benar dijalankan.
 | Menu | Isi |
 |---|---|
 | 1 | Demo semua tahap di browser (`hasil\demo_paru.html`) |
-| 2 | Aplikasi uji (localhost:8501): drag-and-drop satu rontgen atau pilih dari `data_uji_holdout\`. Kartu SUSPEK TB / Tidak suspek, lalu tab 0 Pipeline 11 tahap (input vs output, matriks 7×7, peta selisih, rumus, hitungan di titik yang dipilih slider x/y), 1 Pra-proses, 2 Segmentasi Otsu (slider t + histogram σ²_B), 3 Fitur, 4 Keputusan LR (kalkulator y), 5 Evaluasi AUC & akurasi (slider threshold, ROC), Kelas & kondisi paru. Setiap tab punya kode Python aslinya |
+| 2 | Aplikasi uji (localhost:8501): drag-and-drop satu rontgen atau pilih dari `data_uji_holdout\`. Kartu SUSPEK TB / Tidak suspek, lalu tab 0 Pipeline 11 tahap (input vs output, matriks 7×7, peta selisih, rumus, hitungan di titik yang dipilih slider x/y), 1 Pra-proses, 2 Segmentasi Otsu (slider t + histogram σ²_B), 3 Fitur, 4 Keputusan LR (kalkulator y), 5 Evaluasi AUC & akurasi (slider threshold, ROC), Kelas & kondisi paru, dan **📚 Belajar mendalam** (12 bab, lihat di bawah). Setiap tab punya kode Python aslinya |
 | 3 | Jalankan pipeline penuh dengan dataset asli (±1–3 menit) |
 | 4 | Uji instalasi dengan 160 rontgen sintetis (±30 detik) |
 | 5 | Bungkus folder menjadi ZIP untuk dibagikan |
@@ -41,7 +41,7 @@ Untuk menu 3, dataset Kaggle *Tuberculosis (TB) Chest X-ray Database* ditaruh di
 | 5 Evaluasi | Bryan | `paru/tahap5_evaluasi.py` | confusion matrix, akurasi, sensitivitas, spesifisitas, AUC + bootstrap, AUC per sumber, galeri FN/FP |
 
 File bersama: `paru/config.py` (semua parameter + alasan), `paru/satu_citra.py` (tahap 1→3 untuk satu citra),
-`run_pipeline.py` (menjalankan semuanya), `app_uji.py` (aplikasi), `paru/demo.py` + `paru/demo_template.html` (demo).
+`run_pipeline.py` (menjalankan semuanya), `app_uji.py` (aplikasi), `belajar.py` (tab Belajar mendalam), `paru/demo.py` + `paru/demo_template.html` (demo).
 
 ## Hasil saat ini (data uji, 806 citra)
 
@@ -86,6 +86,28 @@ hasil\
   5_evaluasi\skor_uji.csv, kinerja_per_sumber.csv
 data_uji_holdout\TB, \Normal        salinan citra uji untuk dicoba di aplikasi
 ```
+
+## Tab Belajar mendalam (bahan belajar)
+
+Tab terakhir di aplikasi membedah rontgen yang sedang dibuka, satu bab per tahap. Setiap bab diawali 4 kartu:
+**data masuk → yang dihitung → keputusan program → data keluar**, lalu langkah bernomor dengan angka asli, grafik, dan tabel.
+Langkah perantara yang tidak disimpan pipeline dihitung ulang dengan fungsi yang sama dan dicek sama persis (tanda ✔).
+Pipeline tidak diubah.
+
+| Bab | Isi |
+|---|---|
+| 0 Peta besar | diagram alur, bentuk/tipe/rentang data di setiap tahap, berapa angka yang dibawa ke tahap berikutnya |
+| 1 Data (Mia) | pHash langkah demi langkah (32×32 → DCT → 64 bit), jarak Hamming ke semua foto, foto paling mirip, kelas timpang |
+| 2 Sinyal (Afif) | profil 1 baris piksel + garis t Otsu, histogram, spektrum FFT (Gaussian = filter lolos-rendah, teori vs terukur), konvolusi 1D |
+| 3 CLAHE & Gaussian (Afif) | histogram petak → clip → CDF → LUT, interpolasi 4 petak, Gaussian 13×13 bobot × piksel, bukti tanpa Gaussian |
+| 4 Otsu (Ridlo) | data masuk, histogram, kurva w₀ w₁ μ₀ μ₁, σ²_B dan σ²_W, tabel calon t, hitung tangan di t*, η, keputusan per piksel, sensitivitas t, latihan matriks 4×4 yang bisa diubah |
+| 5 Kotak toraks (Ridlo) | profil kolom/baris + batas 25%, garis tengah dari kolom paling terang |
+| 6 Kupas tepi (Ridlo) | 4 arah kupas berwarna, contoh 1 baris (cumprod), tabel setiap potongan: luas, kontak tepi, keputusan udara/kandidat |
+| 7 Morfologi (Ridlo) | kuas lingkaran, dilasi → erosi, zoom celah yang ditutup, tabel potongan: luas, pusat, sisi, dipilih/dibuang |
+| 8 Isi lubang & QC (Ridlo) | lubang yang diisi (bercak TB), aturan QC, ringkasan jumlah piksel tiap langkah |
+| 9 Fitur (Arya) | z-score, median, std, GLCM (matriks + bobot + contoh 4×4), kekasaran lokal, luas, asimetri, posisi rontgen ini vs TB/Normal |
+| 10 LR (Wuli) | standardisasi, air terjun kontribusi, sigmoid, latihan ulang dengan gradient descent (bobot = scikit-learn), pemilihan threshold |
+| 11 Evaluasi (Bryan) | confusion matrix, AUC tangan 4×4 + rumus peringkat, bootstrap CI, per sumber |
 
 ## Masalah umum
 

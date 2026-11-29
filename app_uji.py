@@ -364,7 +364,7 @@ k2.slider("baris y", 4, N - 5, key="px_y")
 X, Y = st.session_state["px_x"], st.session_state["px_y"]
 
 tabs = st.tabs(["0. Pipeline 11 tahap", "1. Pra-proses (Afif)", "2. Segmentasi Otsu (Ridlo)", "3. Fitur (Arya)",
-                "4. Keputusan LR (Wuli)", "5. Evaluasi AUC & akurasi (Bryan)", "Kelas & kondisi paru"])
+                "4. Keputusan LR (Wuli)", "5. Evaluasi AUC & akurasi (Bryan)", "Kelas & kondisi paru", "📚 Belajar mendalam"])
 
 # ================================================================ 0. PIPELINE
 sq, rs, cl, hl = A["sq"], pre["resize"], pre["clahe"], pre["halus"]
@@ -893,3 +893,11 @@ with tabs[6]:
                                 "AUC 1 fitur": round(STT.loc[k, "auc_satu_fitur"], 2)} for k in fs]), hide_index=True, width="stretch")
     st.caption("Label diambil dari folder dataset (Tuberculosis → y = 1, Normal → y = 0). Program belajar meniru label itu dari 12 angka.")
     kode("mia")
+
+# ================================================================ BELAJAR MENDALAM (belajar.py)
+with tabs[7]:
+    import belajar  # noqa: E402
+    from types import SimpleNamespace  # noqa: E402
+    belajar.tampilkan(A, r, model, THR, STAT, SKOR, R, P, X, Y,
+                      SimpleNamespace(f=f, pc=pc, kotak=kotak, titik=titik, clahe_titik=clahe_titik, gauss_titik=gauss_titik),
+                      nama, bagian, HASIL, ROOT)
