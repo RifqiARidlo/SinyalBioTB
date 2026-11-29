@@ -37,6 +37,7 @@ BAB = ["0 · Peta besar", "1 · Data & pHash (Mia)", "2 · Citra = sinyal (Afif)
        "4 · Otsu dari nol (Ridlo)", "5 · Kotak toraks (Ridlo)", "6 · Kupas tepi & udara luar (Ridlo)",
        "7 · Morfologi & pilih 2 paru (Ridlo)", "8 · Isi lubang & QC (Ridlo)", "9 · 12 fitur satu per satu (Arya)",
        "10 · Logistic regression (Wuli)", "11 · Evaluasi (Bryan)"]
+BAB.insert(9, "8b · Kenapa masker begini? batas bawah, potongan dibuang (Ridlo)")
 
 CSS = """<style>
 .bl-k{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:6px 0 16px}
@@ -270,9 +271,230 @@ def _komponen_paru(seg: dict) -> dict:
                      f"luas ≥ {C.MIN_LUNG_FRACTION:.0%}?": "ya" if ok_luas else "tidak",
                      f"pusat y di {C.LUNG_Y_RANGE[0]:.0%}–{C.LUNG_Y_RANGE[1]:.0%}?": "ya" if ok_y else "tidak"})
     pilih = {s: k for s, (_, k) in terbaik.items() if k > 0}
+    luas_min = C.MIN_LUNG_FRACTION * h * w
     for rw in rows:
-        rw["keputusan"] = next((f"DIPILIH: paru {s}" for s, k in pilih.items() if k == rw["no"]), "dibuang")
-    return {"labc": labc, "tabel": pd.DataFrame(rows), "pilih": pilih, "pusat": pusat}
+        sisi = rw["sisi garis tengah"].split(" ")[0]
+        dipilih = next((s for s, k in pilih.items() if k == rw["no"]), None)
+        rw["keputusan"] = f"DIPILIH: paru {dipilih}" if dipilih else "dibuang"
+        if dipilih:
+            rw["alasan"] = f"lolos 2 syarat dan paling luas di sisi {sisi}"
+        elif rw["luas (px)"] < luas_min:
+            rw["alasan"] = (f"terlalu kecil: {rw['luas (px)']} px < {C.MIN_LUNG_FRACTION:.0%} × {h * w} = {luas_min:.0f} px "
+                            "(sisa bayangan, pembuluh, celah antar-iga)")
+        elif not (C.LUNG_Y_RANGE[0] * h <= rw["pusat y"] <= C.LUNG_Y_RANGE[1] * h):
+            rw["alasan"] = (f"pusat y = {rw['pusat y']} di luar {C.LUNG_Y_RANGE[0] * h:.0f}–{C.LUNG_Y_RANGE[1] * h:.0f} "
+                            f"({'leher/bahu' if rw['pusat y'] < C.LUNG_Y_RANGE[0] * h else 'perut: gas lambung/usus'})")
+        else:
+            a_menang = terbaik[sisi][0]
+            rw["alasan"] = (f"lolos 2 syarat, tetapi kalah luas dari potongan no {terbaik[sisi][1]} ({a_menang} px) di sisi {sisi}: "
+                            "satu sisi garis tengah hanya boleh 1 paru")
+    return {"labc": labc, "tabel": pd.DataFrame(rows), "pilih": pilih, "pusat": pusat, "terbaik": terbaik}
+
+
+def _jejak_piksel(c, x: int, y: int, luar: np.ndarray, ku: dict, kp: dict) -> list[dict]:
+    """Ikuti SATU piksel melewati setiap aturan segmentasi; berhenti di aturan yang membuangnya."""
+    seg = c.seg
+    x0, x1, y0, y1 = seg["toraks"]["kotak"]
+    t2 = seg["otsu"]["t"]
+    v = int(c.hl[y, x])
+    out = []
+
+    def tambah(aturan, data, hasil, lanjut):
+        out.append({"aturan": aturan, "data piksel ini": data, "hasil": hasil, "lanjut?": "✔ lanjut" if lanjut else "✘ BERHENTI di sini"})
+        return lanjut
+
+    if not tambah("1 · di dalam kotak toraks? (Otsu 1 + profil 25%)", f"x = {x} di {x0}…{x1}, y = {y} di {y0}…{y1}",
+                  "ya" if seg["kotak"][y, x] else "tidak: di luar daerah kerja", bool(seg["kotak"][y, x])):
+        return out
+    if not tambah(f"2 · gelap? (Otsu 2: nilai halus ≤ t₂ = {t2})", f"nilai halus = {v}",
+                  f"{v} ≤ {t2} → gelap" if v <= t2 else f"{v} > {t2} → terang (tulang/jantung/diafragma/jaringan)", v <= t2):
+        if seg["paru"][y, x]:
+            out[-1]["hasil"] += "; nanti DIKEMBALIKAN oleh closing/isi lubang (lihat baris bawah)"
+            out[-1]["lanjut?"] = "↪ lanjut lewat closing / isi lubang"
+        else:
+            return out
+    if v <= t2:
+        if not tambah("3 · dikupas dari tepi?", "jalan lurus dari tepi kotak sampai piksel terang pertama",
+                      "ya: gelap tersambung lurus ke tepi = di luar dinding dada" if luar[y, x] else "tidak: terhalang piksel terang (dinding dada)", not luar[y, x]):
+            return out
+        lanjut = bool(ku["tanpa_udara"][y, x])
+        if ku["udara"][y, x]:
+            hasil = "termasuk potongan yang menempel panjang di tepi kotak → udara luar"
+        elif lanjut:
+            hasil = "termasuk potongan kandidat paru"
+        else:
+            hasil = f"hilang saat erosi r = {C.ERODE_RADIUS} (bagian sangat tipis atau potongan < 20 px)"
+        if not tambah(f"4 · udara luar? (kontak tepi > {C.AIR_CONTACT_RATIO} × √luas)", "potongan sesudah erosi", hasil, lanjut or bool(seg["paru"][y, x])):
+            return out
+    k = int(kp["labc"][y, x])
+    if not seg["tersambung"][y, x]:
+        if seg["paru"][y, x]:
+            tambah("5 · closing", "tidak tertutup closing", "tetapi berada di dalam paru → diisi sebagai lubang", True)
+        else:
+            tambah("5 · closing", "-", "tidak termasuk masker sesudah closing", False)
+            return out
+    else:
+        if not tambah(f"5 · closing r = {C.CLOSE_RADIUS}", f"potongan no {k}",
+                      "sudah 1 sebelumnya" if seg["tanpa_udara"][y, x] else "DITAMBAHKAN closing (celah sempit ditutup)", True):
+            return out
+        rw = kp["tabel"][kp["tabel"]["no"] == k]
+        dip = k in kp["pilih"].values()
+        if not tambah("6 · potongan terpilih? (1 terbesar per sisi garis tengah)", f"potongan no {k}",
+                      rw["alasan"].iloc[0] if len(rw) else "-", dip or bool(seg["paru"][y, x])):
+            return out
+    akhir = "paru kanan" if seg["kanan"][y, x] else "paru kiri" if seg["kiri"][y, x] else "bukan paru"
+    tambah("7 · isi lubang → masker akhir", "", f"= {akhir}" + (" (diisi sebagai lubang)" if seg["paru"][y, x] and not seg["dua_terbesar"][y, x] else ""),
+           bool(seg["paru"][y, x]))
+    return out
+
+
+SEBAB_BAWAH = {
+    "terang": ("piksel di bawahnya TERANG (> t₂): kubah diafragma, hati/limpa, jantung", (242, 166, 90)),
+    "kupas": ("gelap, tetapi tersambung lurus ke tepi bawah kotak → dikupas", (232, 64, 127)),
+    "udara": ("gelap, tetapi masuk potongan udara luar", (255, 110, 160)),
+    "erosi": (f"gelap, tetapi terputus saat erosi r = {C.ERODE_RADIUS} (sambungan tipis)", (199, 155, 255)),
+    "lain": ("gelap, tetapi potongan lain yang tidak tersambung (gas lambung/usus) → dibuang", (63, 211, 200)),
+    "kotak": ("sudah sampai batas bawah kotak toraks", (255, 210, 60)),
+}
+
+
+def _sebab_batas_bawah(c, luar: np.ndarray, ku: dict, kp: dict) -> dict:
+    """Untuk setiap kolom paru: piksel tepat DI BAWAH ujung bawah masker, dan aturan mana yang menghentikan paru di situ."""
+    seg = c.seg
+    t2 = seg["otsu"]["t"]
+    y1 = seg["toraks"]["kotak"][3]
+    titik_ujung, hitung = [], {k: 0 for k in SEBAB_BAWAH}
+    for s in ("kanan", "kiri"):
+        m = seg[s]
+        if not m.any():
+            continue
+        k_pilih = kp["pilih"].get(s, -1)
+        for x in np.where(m.any(axis=0))[0]:
+            yb = int(np.where(m[:, x])[0].max())
+            yy = yb + 1
+            if yy > y1 or yy >= N:
+                sb = "kotak"
+            elif c.hl[yy, x] > t2:
+                sb = "terang"
+            elif luar[yy, x]:
+                sb = "kupas"
+            elif ku["udara"][yy, x]:
+                sb = "udara"
+            elif seg["tersambung"][yy, x] and kp["labc"][yy, x] != k_pilih:
+                sb = "lain"
+            else:
+                sb = "erosi"
+            hitung[sb] += 1
+            titik_ujung.append((s, int(x), yb, sb))
+    return {"titik": titik_ujung, "hitung": hitung}
+
+
+# ================================================================ BAB · KENAPA MASKER BEGINI
+def bab_kenapa(c) -> None:
+    f, pc, seg = c.f, c.pc, c.seg
+    X, Y = c.X, c.Y
+    x0, x1, y0, y1 = seg["toraks"]["kotak"]
+    t2 = seg["otsu"]["t"]
+    luar = kupas_tepi(seg["gelap"], seg["toraks"]["kotak"])
+    ku = _komponen_udara(seg, luar)
+    kp = _komponen_paru(seg)
+    st.subheader("Kenapa masker paru berbentuk begini? Dasar setiap keputusan")
+    _kartu("Citra halus (sesudah CLAHE + Gaussian) dan semua masker perantara dari bab 4–8.",
+           "Untuk satu piksel: aturan mana yang dilewati dan mana yang menghentikannya. Untuk batas bawah: aturan apa yang menghentikan paru di setiap kolom.",
+           "Masker hanya berdasarkan <b>kecerahan</b> (gelap = berisi udara) dan <b>bentuk/posisi</b> (tersambung, menempel tepi, luas, sisi garis tengah). "
+           "Tidak ada aturan tentang penyakit.",
+           "Penjelasan untuk setiap piksel yang dibuang atau dipertahankan.")
+    _step(1, "Masker dibuat berdasarkan apa?")
+    st.markdown(f"""
+| # | Aturan | Dasar fisik / alasan | Angka rontgen ini |
+|---|---|---|---|
+| 1 | Daerah kerja = **kotak toraks** | kolom/baris yang > 25% isinya tubuh (Otsu 1); latar & label di pinggir foto tidak ikut | x {x0}…{x1}, y {y0}…{y1} |
+| 2 | **Gelap** = nilai halus ≤ t₂ | paru berisi udara → sinar-X tembus → film gelap; tulang, jantung, diafragma, hati menahan sinar → terang | t₂ = {t2} (dipilih Otsu otomatis) |
+| 3 | **Kupas tepi**: gelap yang tersambung lurus ke tepi kotak dibuang | paru selalu dikelilingi dinding dada yang terang; gelap yang bisa dicapai dari luar tanpa menabrak terang = udara di luar tubuh | {f(int(luar.sum()), 0)} px dikupas |
+| 4 | **Udara luar**: potongan yang menempel tepi lebih dari √luas dibuang | paru tidak menempel panjang di tepi kotak; udara samping tubuh/ketiak menempel | {len(ku['udara_ids'])} potongan dibuang |
+| 5 | **Closing** r = {C.CLOSE_RADIUS} | bayangan iga memotong paru menjadi pita-pita; celah < {2 * C.CLOSE_RADIUS} px disambung | {f(int((seg['tersambung'] & ~seg['tanpa_udara']).sum()), 0)} px ditambah |
+| 6 | **1 potongan terbesar per sisi** garis tengah, luas ≥ {C.MIN_LUNG_FRACTION:.0%}, pusat y {C.LUNG_Y_RANGE[0]:.0%}–{C.LUNG_Y_RANGE[1]:.0%} | manusia punya tepat 2 paru, kanan & kiri tulang belakang, di tengah tinggi foto | {len(kp['tabel'])} potongan → {len(kp['pilih'])} dipilih |
+| 7 | **Isi lubang** | bercak TB terang di dalam paru tetap bagian paru | {f(int((seg['paru'] & ~seg['dua_terbesar']).sum()), 0)} px diisi |
+""")
+    _step(2, f"Jejak keputusan untuk titik ({X}, {Y}) — geser slider x/y di atas untuk titik lain")
+    jejak = _jejak_piksel(c, X, Y, luar, ku, kp)
+    j1, j2 = st.columns([1, 1.6])
+    im = _warnai(c.hl, [(seg["kanan"], KANAN), (seg["kiri"], KIRI)], .45)
+    j1.image(c.H.titik(c.H.kotak(im, seg), X, Y, 10), caption="kotak merah = titik yang dilacak", width="stretch")
+    j2.dataframe(pd.DataFrame(jejak), hide_index=True, width="stretch")
+    akhir = "PARU " + ("KANAN" if seg["kanan"][Y, X] else "KIRI") if seg["paru"][Y, X] else "BUKAN PARU"
+    j2.markdown(f"Kesimpulan: piksel ({X}, {Y}) = **{akhir}**. Baris terakhir tabel = aturan yang memutuskan.")
+    _step(3, "Kenapa batas BAWAH paru terpotong di situ?")
+    sb = _sebab_batas_bawah(c, luar, ku, kp)
+    tot = max(1, sum(sb["hitung"].values()))
+    im = _rgb(c.rs).copy()
+    for _, x, yb, k in sb["titik"]:
+        im[max(0, yb - 1):yb + 2, x] = SEBAB_BAWAH[k][1]
+    im = c.H.kotak(im, seg, False)
+    hy = C.KUPAS_MAKS_ATAS_BAWAH * (y1 - y0 + 1)
+    im[int(C.LUNG_Y_RANGE[1] * N), :] = (120, 120, 140)
+    b1, b2 = st.columns([1, 1.3])
+    b1.image(_besar(im, 2), caption="ujung bawah masker di setiap kolom, diwarnai menurut sebabnya; garis abu = 85% tinggi citra", width="stretch")
+    with b2:
+        rows = [{"sebab paru berhenti": SEBAB_BAWAH[k][0], "jumlah kolom": n_, "%": round(100 * n_ / tot, 1)} for k, n_ in sb["hitung"].items() if n_]
+        st.dataframe(pd.DataFrame(rows).sort_values("jumlah kolom", ascending=False), hide_index=True, width="stretch")
+        st.markdown("".join(f'<span style="display:inline-block;width:11px;height:11px;background:rgb{w_};border-radius:2px;margin:0 4px 0 10px"></span>{k}'
+                            for k, (_, w_) in SEBAB_BAWAH.items() if sb["hitung"][k]), unsafe_allow_html=True)
+    st.markdown(f"""
+**Cara membacanya.** Batas bawah **tidak** ditentukan oleh garis yang dipasang manusia. Program tidak tahu di mana diafragma.
+Paru berhenti di baris pertama tempat salah satu aturan di atas gagal. Biasanya (sebab jingga):
+- **Kubah diafragma** melengkung ke atas. Di bawahnya ada hati (kanan) dan limpa/lambung (kiri), yang padat → terang → nilai halus > t₂ = {t2}.
+- **Paru bagian belakang bawah** sebenarnya masih ada di balik kubah diafragma (sudut kostofrenikus posterior), tetapi di foto PA bayangannya
+  tertumpuk hati/diafragma sehingga terang. Segmentasi berbasis kecerahan memang **tidak bisa** melihatnya. Ini keterbatasan metode, bukan bug.
+- Di sisi kiri bawah, **bayangan jantung** juga terang, jadi paru kiri bawah dekat garis tengah terpotong lebih tinggi.
+- **Gas lambung** (gelembung gelap di bawah diafragma kiri) gelap, tetapi terpisah dari paru oleh diafragma yang terang. Ia menjadi potongan
+  sendiri dengan pusat y rendah atau luas kecil → dibuang di aturan 6 (sebab hijau tosca).
+- Kupas dari bawah hanya boleh menempuh {C.KUPAS_MAKS_ATAS_BAWAH:.0%} tinggi kotak = {f(hy, 1)} px. Lintasan gelap yang lebih panjang dianggap paru
+  yang menyentuh tepi foto, jadi **tidak** dikupas (pengaman supaya paru tidak ikut terbuang).
+""")
+    kanan_x = [x for s, x, _, _ in sb["titik"] if s == "kanan"]
+    kiri_x = [x for s, x, _, _ in sb["titik"] if s == "kiri"]
+    pilihan = [("kolom titik slider", X)] + ([("tengah paru kanan", int(np.median(kanan_x)))] if kanan_x else []) + \
+              ([("tengah paru kiri", int(np.median(kiri_x)))] if kiri_x else [])
+    nm = st.radio("Kolom yang diplot", [p[0] for p in pilihan], horizontal=True, key="bl_kenapa_kolom")
+    xc = dict(pilihan)[nm]
+    col_paru = np.where(seg["paru"][:, xc])[0]
+    fig, (ax,) = _fig(1, 9, 2.8)
+    ax.plot(np.arange(N), c.hl[:, xc], color="#ffffff", lw=1.6, label=f"nilai halus di kolom x = {xc}")
+    ax.axhline(t2, color=WARN, ls="--", label=f"t₂ = {t2}")
+    for yy in col_paru:
+        ax.axvspan(yy - .5, yy + .5, color=GOOD, alpha=.15, lw=0)
+    ax.axvline(y0, color="#ffd23c", lw=1)
+    ax.axvline(y1, color="#ffd23c", lw=1, label="batas kotak")
+    if len(col_paru):
+        yb = int(col_paru.max())
+        ax.axvline(yb, color=PINK, lw=1.5, label=f"ujung bawah paru y = {yb}")
+    ax.set_xlabel("y (atas → bawah)")
+    ax.set_xlim(0, N - 1)
+    _leg(ax, "upper left")
+    _show(fig)
+    if len(col_paru) and col_paru.max() + 1 < N:
+        yb = int(col_paru.max())
+        st.markdown(f"Hijau = baris yang masuk paru. Di y = {yb} nilai halus = {c.hl[yb, xc]}; satu baris di bawahnya (y = {yb + 1}) nilainya "
+                    f"**{c.hl[yb + 1, xc]}** → {'> t₂: terang, paru berhenti' if c.hl[yb + 1, xc] > t2 else '≤ t₂: masih gelap, berhenti karena aturan lain (lihat tabel sebab)'}.")
+    _step(4, "Kenapa di langkah '2 terbesar' ada potongan yang dibuang (abu-abu)?")
+    st.markdown("Sesudah closing, masker masih berisi beberapa potongan terpisah. Setiap potongan diuji **berurutan**:")
+    st.code(f"syarat A: luas ≥ {C.MIN_LUNG_FRACTION:.0%} × {N * N} = {C.MIN_LUNG_FRACTION * N * N:.0f} px      → kalau tidak: terlalu kecil untuk paru\n"
+            f"syarat B: pusat y di {C.LUNG_Y_RANGE[0] * N:.0f}–{C.LUNG_Y_RANGE[1] * N:.0f}                → kalau tidak: di leher/bahu atau di perut\n"
+            f"sisi    : pusat x < garis tengah {seg['toraks']['garis_tengah']} → sisi kanan pasien, selain itu kiri\n"
+            "pilih   : dari yang lolos A dan B, ambil 1 yang PALING LUAS di setiap sisi; sisanya dibuang", language=None)
+    warna_k = {int(k): (110, 110, 120) for k in kp["tabel"]["no"]}
+    for s, k in kp["pilih"].items():
+        warna_k[k] = KANAN if s == "kanan" else KIRI
+    k1, k2 = st.columns([1, 1.6])
+    k1.image(_pilih_label(kp["labc"], warna_k, c.hl, kp["pusat"]), caption="nomor = potongan; abu = dibuang", width="stretch")
+    k2.dataframe(kp["tabel"][["no", "luas (px)", "% citra", "pusat y", "sisi garis tengah", "keputusan", "alasan"]], hide_index=True, width="stretch")
+    _why("Kenapa hanya yang terbesar? Paru adalah daerah gelap terbesar di setiap sisi dada. Potongan gelap lain (celah antar-iga yang lolos closing, "
+         "trakea, gas lambung, bayangan di bawah ketiak) lebih kecil. Kalau ikut dihitung, fitur seperti median dan luas akan tercampur daerah yang bukan paru. "
+         "Konsekuensinya: kalau satu paru terbelah dua oleh bercak besar, potongan yang lebih kecil ikut terbuang; sebagian dikembalikan oleh closing dan isi lubang.")
+
+
+# ================================================================ (BAB 0 di bawah)
 
 
 @st.cache_data(show_spinner=False)
@@ -1494,5 +1716,5 @@ def tampilkan(A, r, model, THR, STAT, SKOR, R, P, X, Y, H, nama, bagian, hasil_d
     c.pre, c.seg, c.ex = r["pre"], r["seg"], r["extra"]
     c.gray, c.sq = A["gray"], A["sq"]
     c.rs, c.cl, c.hl = c.pre["resize"], c.pre["clahe"], c.pre["halus"]
-    fungsi = [bab_peta, bab_data, bab_sinyal, bab_praproses, bab_otsu, bab_kotak, bab_kupas, bab_morfologi, bab_qc, bab_fitur, bab_lr, bab_eval]
+    fungsi = [bab_peta, bab_data, bab_sinyal, bab_praproses, bab_otsu, bab_kotak, bab_kupas, bab_morfologi, bab_qc, bab_kenapa, bab_fitur, bab_lr, bab_eval]
     fungsi[BAB.index(bab)](c)

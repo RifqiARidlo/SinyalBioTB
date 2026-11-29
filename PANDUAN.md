@@ -89,7 +89,7 @@ data_uji_holdout\TB, \Normal        salinan citra uji untuk dicoba di aplikasi
 
 ## Tab Belajar mendalam (bahan belajar)
 
-Tab terakhir di aplikasi membedah rontgen yang sedang dibuka, satu bab per tahap. Setiap bab diawali 4 kartu:
+Tab terakhir di aplikasi membedah rontgen yang sedang dibuka, satu bab per tahap (13 bab). Setiap bab diawali 4 kartu:
 **data masuk → yang dihitung → keputusan program → data keluar**, lalu langkah bernomor dengan angka asli, grafik, dan tabel.
 Langkah perantara yang tidak disimpan pipeline dihitung ulang dengan fungsi yang sama dan dicek sama persis (tanda ✔).
 Pipeline tidak diubah.
@@ -105,6 +105,7 @@ Pipeline tidak diubah.
 | 6 Kupas tepi (Ridlo) | 4 arah kupas berwarna, contoh 1 baris (cumprod), tabel setiap potongan: luas, kontak tepi, keputusan udara/kandidat |
 | 7 Morfologi (Ridlo) | kuas lingkaran, dilasi → erosi, zoom celah yang ditutup, tabel potongan: luas, pusat, sisi, dipilih/dibuang |
 | 8 Isi lubang & QC (Ridlo) | lubang yang diisi (bercak TB), aturan QC, ringkasan jumlah piksel tiap langkah |
+| 8b Kenapa masker begini? (Ridlo) | dasar setiap aturan masker, jejak keputusan 1 piksel (aturan mana yang membuangnya), sebab batas bawah paru per kolom (diafragma terang / dikupas / erosi / potongan lain), alasan setiap potongan abu-abu yang dibuang di langkah 2 terbesar |
 | 9 Fitur (Arya) | z-score, median, std, GLCM (matriks + bobot + contoh 4×4), kekasaran lokal, luas, asimetri, posisi rontgen ini vs TB/Normal |
 | 10 LR (Wuli) | standardisasi, air terjun kontribusi, sigmoid, latihan ulang dengan gradient descent (bobot = scikit-learn), pemilihan threshold |
 | 11 Evaluasi (Bryan) | confusion matrix, AUC tangan 4×4 + rumus peringkat, bootstrap CI, per sumber |

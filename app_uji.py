@@ -725,6 +725,24 @@ with tabs[2]:
                (overlay(cl, [(seg["kanan"], KANAN), (seg["kiri"], KIRI)], .6), "5 · isi lubang: kanan biru, kiri jingga")]
     for col, (im, cap) in zip(cols, langkah):
         col.image(kotak(im, seg), caption=cap, width="stretch")
+    import belajar  # noqa: E402
+    _kp = belajar._komponen_paru(seg)
+    _dibuang = _kp["tabel"][_kp["tabel"]["keputusan"] == "dibuang"]
+    with st.expander(f"Dasar keputusan setiap gambar di atas: kenapa ada yang dibuang? ({len(_dibuang)} potongan abu-abu di langkah 4)", expanded=True):
+        st.markdown(
+            f"1. **Otsu 2 (biru)**: masker dibuat dari **kecerahan**. Piksel halus ≤ t₂ = {o2['t']} di dalam kotak toraks = gelap = berisi udara. "
+            "Tulang, jantung, diafragma, dan hati menahan sinar-X sehingga terang dan tidak masuk.\n"
+            "2. **Kupas tepi (pink = dibuang)**: gelap yang tersambung lurus ke tepi kotak tanpa menabrak piksel terang ada di **luar** dinding dada "
+            "(udara samping tubuh, ketiak, leher). Paru selalu terhalang dinding dada yang terang, jadi tidak ikut terkupas. "
+            f"Dari atas/bawah hanya boleh {int(C.KUPAS_MAKS_ATAS_BAWAH * 100)}% tinggi kotak, supaya puncak/dasar paru yang menyentuh tepi foto tidak terbuang.\n"
+            f"3. **Closing**: celah sempit (< {2 * C.CLOSE_RADIUS} px) karena bayangan iga disambung.\n"
+            f"4. **2 terbesar (abu = dibuang)**: manusia punya tepat 2 paru. Setiap potongan harus luas ≥ {int(C.MIN_LUNG_FRACTION * 100)}% citra dan pusatnya di "
+            f"{int(C.LUNG_Y_RANGE[0] * 100)}–{int(C.LUNG_Y_RANGE[1] * 100)}% tinggi citra; dari yang lolos, hanya **1 yang paling luas** di tiap sisi garis tengah yang disimpan.\n"
+            "5. **Batas bawah** paru berhenti di tempat piksel menjadi terang (kubah diafragma, hati, jantung). Bagian paru di balik diafragma tertutup bayangan terang, "
+            "jadi memang tidak bisa dilihat metode berbasis kecerahan.")
+        if len(_dibuang):
+            st.dataframe(_dibuang[["no", "luas (px)", "% citra", "pusat y", "sisi garis tengah", "alasan"]], hide_index=True, width="stretch")
+        st.caption("Penjelasan lengkap (jejak keputusan per piksel, sebab batas bawah per kolom): tab 📚 Belajar mendalam → bab 8b.")
     st.markdown("**Perbandingan: citra awal · hasil Otsu · masker akhir** (nilai 8×8 di titik yang dipilih)")
     q1, q2, q3 = st.columns(3)
     q1.image(titik(rgb(hl), X, Y), caption="citra halus (0–255)", width="stretch")
