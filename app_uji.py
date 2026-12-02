@@ -279,7 +279,7 @@ STT = STAT.set_index("fitur")
 # ---------------------------------------------------------------- sidebar
 with st.sidebar:
     st.title("🫁 TBChestXray")
-    st.caption("Otsu + 12 fitur + Logistic Regression. **Alat belajar, bukan alat diagnosis.**")
+    st.caption("Deteksi Tuberkulosis pada Rontgen Dada dengan Segmentasi Paru Otsu, 12 Fitur Statistik-Tekstur, dan Logistic Regression. **Alat belajar, bukan alat diagnosis.**")
     if HASIL.name == "hasil_uji":
         st.warning("Model dari data SINTETIS: angkanya tidak bermakna medis.")
     st.markdown(f"**Model:** Logistic Regression (C = {M4['C']}, balanced), 12 fitur  \n"
@@ -307,7 +307,7 @@ with st.sidebar:
 
 # ---------------------------------------------------------------- unggah
 st.title("TBChestXray · aplikasi uji")
-st.caption("Deteksi TB dari rontgen dada, langkah demi langkah.")
+st.caption("Deteksi Tuberkulosis pada Rontgen Dada dengan Segmentasi Paru Otsu, 12 Fitur Statistik-Tekstur, dan Logistic Regression, langkah demi langkah.")
 up = st.file_uploader("Tarik dan lepas (drag-and-drop) satu citra rontgen dada di sini", type=["png", "jpg", "jpeg", "bmp"], key="upload")
 data, nama, label = None, None, None
 if up is not None:

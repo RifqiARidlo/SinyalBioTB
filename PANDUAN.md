@@ -1,4 +1,4 @@
-# TBChestXray
+# TBChestXray: Deteksi Tuberkulosis pada Rontgen Dada dengan Segmentasi Paru Otsu, 12 Fitur Statistik-Tekstur, dan Logistic Regression
 
 Mengolah citra, mengekstrak fitur untuk paru. Dua pintu masuk, dua-duanya bernama **TBChestXray**:
 

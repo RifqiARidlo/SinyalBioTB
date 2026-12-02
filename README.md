@@ -1,4 +1,4 @@
-# SinyalBioTB: deteksi TB dari rontgen dada
+# TBChestXray: Deteksi Tuberkulosis pada Rontgen Dada dengan Segmentasi Paru Otsu, 12 Fitur Statistik-Tekstur, dan Logistic Regression
 
 Pipeline sederhana yang setiap langkahnya bisa dijelaskan dan dihitung tangan, tanpa deep learning:
 

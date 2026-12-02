@@ -17,7 +17,8 @@ if errorlevel 1 (
 cls
 echo ==============================================================
 echo   TBChestXray
-echo   Deteksi TB: Otsu + 12 fitur + Logistic Regression
+echo   Deteksi Tuberkulosis pada Rontgen Dada dengan Segmentasi Paru Otsu,
+echo   12 Fitur Statistik-Tekstur, dan Logistic Regression
 echo   alat belajar, bukan alat diagnosis
 echo ==============================================================
 echo.
