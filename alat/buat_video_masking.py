@@ -4,7 +4,7 @@
     python alat/buat_video_masking.py --file a.png b.png   (rontgen pilihan sendiri)
     python alat/buat_video_masking.py --gif                (tambah GIF, file lebih besar)
 
-Keluaran di hasil/video/: masking_<nama>.mp4 (H.264 bila ffmpeg tersedia: browser, PowerPoint, HP; selain itu mp4v
+Keluaran di hasil/video/: ilustrasi_masking_<nama>.png (semua langkah dalam 1 gambar), masking_<nama>.mp4 (H.264 bila ffmpeg tersedia: browser, PowerPoint, HP; selain itu mp4v
 untuk VLC/Windows) dan .gif bila diminta. ffmpeg dicari di: variabel FFMPEG_BINARY, paket imageio-ffmpeg, PATH.
 Tidak mengubah pipeline: memakai paru.satu_citra.proses_lengkap() yang sama.
 """
@@ -41,6 +41,9 @@ def buat(path: str, out: Path, gif: bool) -> list[Path]:
     fr = AM.bingkai_semua(J, nama)
     out.mkdir(parents=True, exist_ok=True)
     jadi = []
+    p = out / f"ilustrasi_masking_{nama}.png"
+    AM.poster(J, nama).save(p)
+    jadi.append(p)
     p = out / f"masking_{nama}.mp4"
     jenis = AM.ke_mp4(fr, p)
     if jenis:

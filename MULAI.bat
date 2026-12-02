@@ -29,7 +29,7 @@ echo                             ada tab Belajar mendalam. Perlu server lokal (l
 echo   3. Jalankan pipeline penuh dengan dataset asli (sekitar 1-3 menit)
 echo   4. Uji instalasi dengan data sintetis (sekitar 30 detik)
 echo   5. Bungkus folder ini menjadi ZIP untuk dibagikan
-echo   6. Buat video animasi masking M1-M8 (MP4, 2 contoh demo) untuk presentasi
+echo   6. Buat video + poster ilustrasi masking M1-M8 (MP4 + PNG, 2 contoh demo)
 echo   0. Keluar
 echo.
 set "PILIH="

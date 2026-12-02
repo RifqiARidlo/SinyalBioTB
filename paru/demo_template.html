@@ -159,6 +159,16 @@ details summary { cursor: pointer; font-weight: 700; }
 .alur span.pakai { background: var(--normal-soft); color: var(--normal); border-color: var(--normal); font-weight: 700; }
 .alur b { color: var(--muted); }
 details.card > summary { font-size: 1rem; }
+table.sim { border-collapse: collapse; table-layout: fixed; font-family: var(--f-mono); }
+table.sim td { width: 17px; height: 17px; min-width: 17px; padding: 0; text-align: center; font-size: 7.5px; line-height: 17px; border: 1px solid rgba(120,130,170,.25); cursor: pointer; }
+table.sim td.pr { width: auto; min-width: 24px; font-size: 7px; color: var(--muted); background: transparent; cursor: default; }
+table.sim td.pr.v { writing-mode: vertical-rl; height: 30px; }
+.simrow { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+.simsel { background: var(--tb-soft); color: var(--ink); border-radius: 8px; padding: 6px 10px; font-family: var(--f-mono); font-size: .8rem; }
+.galeri { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.galeri figure { margin: 0; background: var(--film); border-radius: 10px; padding: 6px; color: var(--film-ink); }
+.galeri canvas { width: 100%; height: auto; display: block; border-radius: 6px; }
+.galeri figcaption { font-size: .72rem; margin-top: 4px; line-height: 1.35; }
 details summary::marker { color: var(--accent2); }
 details > div { padding-top: 8px; display: grid; gap: 6px; }
 .big { font-family: var(--f-display); font-size: 2.3rem; font-weight: 800; font-stretch: 82%; line-height: 1; }
@@ -915,6 +925,102 @@ function wireAnim(s) {
   draw();
 }
 
+/* ---- simulasi mini 28×28 hitung tangan (simulasi_masking.py) + ilustrasi semua langkah ---- */
+const PAL = ["#5b8def", "#e8407f", "#3fd3a3", "#f2a65a", "#c79bff", "#56c6e8", "#d9a400", "#8fd14f"];
+function simCell(R, jenis, key, x, y) {
+  const v = R[key][y][x], [x0, x1, y0, y1] = R.kotak, inK = x >= x0 && x <= x1 && y >= y0 && y <= y1;
+  let bg = "#fff", fg = "#151a35", t = "";
+  if (jenis === "nilai") { bg = `rgb(${v},${v},${v})`; fg = v > 120 ? "#111" : "#eee"; t = v; }
+  else if (jenis === "biner" || jenis === "biner+T" || jenis === "profil") { bg = v ? "#2f6bf0" : (inK ? "#eef1fb" : "#d6d9e6"); fg = v ? "#fff" : "#9aa0b8"; t = v; if (jenis === "biner+T" && R.T[y][x] && !v) bg = "#ffe9a6"; }
+  else if (jenis === "waktu") { const g = R.G[y][x]; if (v) { bg = "#ff3c8c"; fg = "#fff"; t = v; } else if (g) { bg = "#2f6bf0"; fg = "#fff"; t = "·"; } else bg = inK ? "#eef1fb" : "#d6d9e6"; }
+  else if (jenis === "label") {
+    if (v) { const kom = (key === "labE" ? R.komp_E : R.komp_S).find((r) => r.id === v); const kep = kom ? kom.keputusan : "";
+      bg = kep.startsWith("udara") || kep === "dibuang" ? "#ff5050" : kep.startsWith("diabaikan") ? "#999" : PAL[(v - 1) % PAL.length]; fg = "#fff"; t = v; }
+    else bg = inK ? "#eef1fb" : "#d6d9e6";
+  } else if (jenis === "paru") { if (R.isi[y][x]) { bg = "#ffd34d"; t = 1; } else if (R.kanan[y][x]) { bg = "#5050eb"; fg = "#fff"; t = 1; } else if (R.kiri[y][x]) { bg = "#eb8c32"; fg = "#fff"; t = 1; } else { bg = inK ? "#eef1fb" : "#d6d9e6"; fg = "#9aa0b8"; t = 0; } }
+  return [bg, fg, t];
+}
+function simGrid(R, key, jenis, kode, sel) {
+  const M = R.M, [x0, x1, y0, y1] = R.kotak, pakaiK = !["Citra", "Otsu 1", "M1"].includes(kode), garis = ["M7", "M8"].includes(kode);
+  let h = `<table class="sim"><tbody>`;
+  for (let y = 0; y < M; y++) {
+    h += "<tr>";
+    for (let x = 0; x < M; x++) {
+      const [bg, fg, t] = simCell(R, jenis, key, x, y);
+      const bd = [];
+      if (pakaiK) { if (y === y0 && x >= x0 && x <= x1) bd.push("border-top:2px solid #d9a400"); if (y === y1 && x >= x0 && x <= x1) bd.push("border-bottom:2px solid #d9a400"); if (x === x0 && y >= y0 && y <= y1) bd.push("border-left:2px solid #d9a400"); if (x === x1 && y >= y0 && y <= y1) bd.push("border-right:2px solid #d9a400"); }
+      if (garis && x === R.mid) bd.push("box-shadow:inset 2px 0 0 #12a07a");
+      if (sel && sel[0] === x && sel[1] === y) bd.push("outline:2px solid #e3407c;outline-offset:-2px");
+      h += `<td data-x="${x}" data-y="${y}" style="background:${bg};color:${fg};${bd.join(";")}">${t}</td>`;
+    }
+    if (jenis === "profil") h += `<td class="pr">${fmt(R.Py[y], 2)}</td>`;
+    h += "</tr>";
+  }
+  if (jenis === "profil") h += `<tr>${R.Px.map((v) => `<td class="pr v">${fmt(v, 2)}</td>`).join("")}<td class="pr">P</td></tr>`;
+  return h + "</tbody></table>";
+}
+function simTabel(R, k) {
+  const tb = (head, rows) => `<div class="scroll"><table><tr>${head.map((x) => `<th>${x}</th>`).join("")}</tr>${rows.join("")}</table></div>`;
+  if (k === "otsu1" || k === "otsu2") {
+    const o = R[k], best = Math.max(...o.tabel.map((r) => r.sb2));
+    return `<p class="small">Histogram${k === "otsu2" ? " (hanya di dalam K)" : ""}: ${Object.entries(o.nilai).map(([v, c]) => `n(${v}) = ${c}`).join(" · ")} · N = ${o.N}</p>` +
+      tb(["t", "n₀ (≤ t)", "n₁ (> t)", "w₀", "w₁", "μ₀", "μ₁", "σ²_B"], o.tabel.map((r) => `<tr${r.sb2 === best ? ' style="font-weight:700;background:var(--normal-soft)"' : ""}><td>${r.t}</td><td>${r.n0}</td><td>${r.n1}</td><td>${fmt(r.w0, 4)}</td><td>${fmt(r.w1, 4)}</td><td>${fmt(r.mu0, 2)}</td><td>${fmt(r.mu1, 2)}</td><td>${fmt(r.sb2, 1)}${r.sb2 === best ? " ← maks" : ""}</td></tr>`)) +
+      `<p class="small muted">σ²_T = ${fmt(o.sT2, 1)}, η = σ²_B/σ²_T = ${fmt(o.eta, 3)}</p>`;
+  }
+  if (k === "profil") return tb(["kolom x", ...R.Px.map((_, i) => i)], [`<tr><td>P_x</td>${R.Px.map((v) => `<td${v > D.config.PROFILE_THRESHOLD ? ' style="font-weight:700"' : ""}>${fmt(v, 2)}</td>`).join("")}</tr>`, `<tr><td>Ī(x)</td>${R.Px.map((_, i) => `<td>${i >= R.kotak[0] && i <= R.kotak[1] ? fmt(R.Ibar[i - R.kotak[0]], 0) : ""}</td>`).join("")}</tr>`]);
+  if (k === "kupas") { const c = R.contoh_kupas; return `<p class="small">Contoh kupas dari kiri di baris y = ${c.y}: run = hasil kali G dari tepi kiri kotak sampai titik itu.</p>` + tb(["x", ...c.G.map((_, i) => i + c.x0)], [`<tr><td>G</td>${c.G.map((v) => `<td>${v}</td>`).join("")}</tr>`, `<tr><td>run</td>${c.run.map((v) => `<td${v ? ' style="background:#ffd1e3;font-weight:700"' : ""}>${v}</td>`).join("")}</tr>`]); }
+  if (k === "komp_E") return tb(["potongan", "luas |C|", "kontak |C ∧ T|", "batas 1,0·√|C|", "keputusan"], R.komp_E.map((r) => `<tr><td>${r.id}</td><td>${r.luas}</td><td>${r.kontak}</td><td>${fmt(r.batas, 2)}</td><td class="l">${esc(r.keputusan)}</td></tr>`));
+  if (k === "komp_S") return tb(["potongan", "luas", "x̄", "ȳ", "sisi", "keputusan", "alasan"], R.komp_S.map((r) => `<tr><td>${r.id}</td><td>${r.luas}</td><td>${fmt(r.cx, 1)}</td><td>${fmt(r.cy, 1)}</td><td class="l">${r.sisi}</td><td class="l"><span class="pill ${r.keputusan === "DIPILIH" ? "ok" : "bad"}">${r.keputusan}</span></td><td class="l">${esc(r.alasan)}</td></tr>`));
+  return "";
+}
+function simSel(R, kode, x, y) {
+  const g = (k) => R[k][y][x], [x0, x1, y0, y1] = R.kotak, K = (x >= x0 && x <= x1 && y >= y0 && y <= y1) ? 1 : 0, v = g("I"), t1 = R.otsu1.t, t2 = R.otsu2.t, tau = D.config.PROFILE_THRESHOLD;
+  const tet = (grid, luar) => [[0, 0], [0, -1], [0, 1], [-1, 0], [1, 0]].map(([dx, dy]) => { const xx = x + dx, yy = y + dy; return (xx >= 0 && xx < R.M && yy >= 0 && yy < R.M) ? +grid(xx, yy) : luar; });
+  const h = `piksel (x=${x}, y=${y}): `, L = (a) => `[${a.join(", ")}]`;
+  if (kode === "Citra" || kode === "Otsu 1") return h + `I = ${v} (${R.nama_nilai[v] || ""})`;
+  if (kode === "M1") return h + `[I > t₁] = [${v} > ${t1}] = ${+(v > t1)}`;
+  if (kode === "M2") return h + `P_x(${x}) = ${R.Px[x]}, P_y(${y}) = ${R.Py[y]}. Kotak = dari kolom PERTAMA sampai TERAKHIR yang P_x > ${tau} (x ${x0}–${x1}) dan baris pertama sampai terakhir yang P_y > ${tau} (y ${y0}–${y1}) → K = ${K}`;
+  if (kode === "Otsu 2" || kode === "M3") return h + `[I ≤ t₂] = [${v} ≤ ${t2}] = ${+(v <= t2)}; K = ${K}; G = ${+(v <= t2)} ∧ ${K} = ${g("G")}`;
+  if (kode === "M4") { const w = g("waktu"); if (w) return h + `G = 1 dan lintasan gelap lurus dari tepi kotak sampai sini (langkah ${w}) → luar = 1 → D = 0`; if (g("G")) return h + "G = 1, tetapi setiap lintasan lurus ke tepi menabrak piksel 0 (terang) atau lebih panjang dari L_max → D = 1"; return h + "G = 0 → D = 0"; }
+  if (kode === "M5a") { const t = tet((a, b) => R.D[b][a], 1); return h + `D di + (tengah, atas, bawah, kiri, kanan) = ${L(t)} → E = min = ${Math.min(...t)}` + (g("T") ? "; piksel ini di cincin T" : ""); }
+  if (kode === "M5b") { const k = g("labE"); if (!k) return h + "bukan bagian E (0)"; const r = R.komp_E.find((q) => q.id === k); return h + `potongan ${k}: luas ${r.luas}, kontak T ${r.kontak}, batas √${r.luas} = ${r.batas} → ${r.keputusan}`; }
+  if (kode === "M5c") { const kand = new Set(R.komp_E.filter((q) => q.keputusan === "kandidat paru").map((q) => q.id)); const t = tet((a, b) => kand.has(R.labE[b][a]) ? 1 : 0, 0); return h + `kandidat di + = ${L(t)} → dilasi = max = ${Math.max(...t)}; D = ${g("D")} → A = ${g("A")}`; }
+  if (kode === "M6") { const ta = tet((a, b) => R.A[b][a], 0), td = tet((a, b) => R.dil[b][a], 1); return h + `A di + = ${L(ta)} → dilasi = ${Math.max(...ta)}; dilasi di + = ${L(td)} → erosi = ${Math.min(...td)}; ∧ K → S = ${g("S")}`; }
+  if (kode === "M7") { const k = g("labS"); if (!k) return h + "bukan bagian S (0)"; const r = R.komp_S.find((q) => q.id === k); return h + `potongan ${k}: luas ${r.luas}, pusat (x̄=${r.cx}, ȳ=${r.cy}), ${r.sisi} → ${r.keputusan} (${r.alasan})`; }
+  if (kode === "M8") return g("isi") ? h + "0 terkurung penuh oleh paru (lubang bercak TB) → diisi jadi 1" : h + `paru = ${g("paru")}`;
+  return h;
+}
+function simCard() {
+  const R = D.simulasi; if (!R) return "";
+  return `<div class="card" id="simCard"><h3>🧪 Simulasi hitung tangan: rontgen mini ${R.M}×${R.M}, langkah demi langkah</h3>
+    <p class="small">Rontgen buatan kecil supaya <b>setiap piksel bisa dihitung tangan</b>. Rumus dan fungsi sama dengan pipeline (Otsu dari <code>otsu()</code>, erosi/dilasi OpenCV, komponen 8 tetangga, isi lubang SciPy); beberapa ukuran diperkecil sebanding (tabel parameter). Pilih langkah, lalu <b>klik kotak mana saja</b> untuk melihat hitungannya.</p>
+    <div class="steps" id="simSteps">${R.langkah.map((l, i) => `<button type="button" data-sim="${i}">${esc(l.kode)}</button>`).join("")}</div>
+    <div id="simBody"></div>
+    <details><summary>Parameter versi mini vs pipeline 256×256</summary><div class="scroll"><table><tr><th class="l">Parameter</th><th>Mini ${R.M}×${R.M}</th><th>Pipeline 256×256</th><th class="l">Catatan</th></tr>${R.param.map((p) => `<tr><td class="l">${esc(p[0])}</td><td>${esc(p[1])}</td><td>${esc(p[2])}</td><td class="l small">${esc(p[3])}</td></tr>`).join("")}</table></div></details></div>`;
+}
+function wireSim() {
+  const R = D.simulasi; if (!R || !$("#simCard")) return;
+  state.sim ||= { i: 0, sel: [19, 12] };
+  const draw = () => {
+    const l = R.langkah[state.sim.i], [sx, sy] = state.sim.sel;
+    $("#simBody").innerHTML = `<h3 style="margin:0">${esc(l.judul)}</h3><div class="math">${esc(l.rumus)}</div><p class="small" style="margin:0">${esc(l.teks)}</p>
+      <div class="simsel">👉 ${esc(simSel(R, l.kode, sx, sy))}</div>
+      <div class="simrow">${l.panel.map(([k, j]) => `<div><div class="small muted">${({ I: "I (kecerahan)", m1: "m₁ tubuh", G: "G gelap", waktu: "langkah kupas (merah) · G sisa (biru)", D: "D sesudah kupas", E: "E sesudah erosi (kuning = cincin T)", labE: "nomor potongan E", A: "A", dil: "A ⊕ B₁ (dilasi)", S: "S sesudah closing", labS: "nomor potongan S", dua: "2 potongan terpilih", paru: "paru: kanan biru, kiri jingga, kuning = lubang diisi" })[k] || k}</div><div class="scroll">${simGrid(R, k, j, l.kode, state.sim.sel)}</div></div>`).join("")}</div>
+      ${l.tabel ? simTabel(R, l.tabel) : ""}`;
+    $("#simSteps").querySelectorAll("button").forEach((b) => b.classList.toggle("on", +b.dataset.sim === state.sim.i));
+    $("#simBody").querySelectorAll("td[data-x]").forEach((td) => td.onclick = () => { state.sim.sel = [+td.dataset.x, +td.dataset.y]; draw(); });
+  };
+  $("#simSteps").querySelectorAll("button").forEach((b) => b.onclick = () => { state.sim.i = +b.dataset.sim; draw(); });
+  draw();
+}
+function galeriCard(s) {
+  if (!s.animasi) return "";
+  return `<div class="card"><h3>🖼️ Ilustrasi semua langkah sekaligus (rontgen ini)</h3>
+    <p class="small">Satu gambar per adegan, urut dari data masuk sampai keluaran ke Arya. Warna sama dengan animasi. Gambar poster yang sama untuk PowerPoint: <code>hasil/video/ilustrasi_masking_${esc(s.file.replace(/\.[^.]+$/, ""))}.png</code>.</p>
+    <div class="galeri">${s.animasi.adegan.map((a, i) => `<figure><canvas id="gal${i}" width="256" height="256"></canvas><figcaption><b>${i + 1}. ${esc(a.kode)}</b> · ${esc(a.judul.replace(/^\S+ · /, ""))}<br><span class="muted">${esc(a.data)}</span></figcaption></figure>`).join("")}</div></div>`;
+}
+function wireGaleri(s) { if (!s.animasi) return; s.animasi.adegan.forEach((a, i) => { const cv = $("#gal" + i); if (cv) animPaint(cv, s, a.kode, 1); }); }
+
 function renderRidlo(el) {
   const s = S(); defaultPx();
   const [x0, x1, y0, y1] = s.toraks.kotak, inBox = (i) => { const x = i % N, y = i / N | 0; return x >= x0 && x <= x1 && y >= y0 && y <= y1; };
@@ -930,7 +1036,7 @@ function renderRidlo(el) {
     "Otsu dipakai dua kali: pertama untuk menemukan tubuh dan <b>batas toraks</b> (kotak kuning), kedua di dalam kotak untuk menemukan paru.",
     "Udara dan jaringan lunak di luar dinding dada juga gelap. Kita <b>mengupas dari pinggir</b>: berjalan dari tepi kotak ke dalam, semua yang gelap sebelum menabrak tulang iga dibuang. Paru ada di balik iga, jadi aman.",
     "Pilih satu potongan gelap terbesar di kiri dan kanan garis tengah (tulang belakang), lalu lubang di dalamnya ditutup. Bercak TB yang putih tetap ikut dihitung sebagai paru.",
-    "Kalau hasilnya tidak masuk akal (bukan 2 paru atau luasnya aneh), foto itu <b>tidak dipakai</b>. Jumlahnya dicatat per kelas."]) + dasarRidlo(s) + alurCard() + kamusCard() + animCard(s) +
+    "Kalau hasilnya tidak masuk akal (bukan 2 paru atau luasnya aneh), foto itu <b>tidak dipakai</b>. Jumlahnya dicatat per kelas."]) + dasarRidlo(s) + alurCard() + kamusCard() + animCard(s) + galeriCard(s) + simCard() +
   `<div class="card"><div class="row" style="justify-content:space-between"><h3>Animasi Otsu: geser t, lihat piksel mana yang dianggap gelap</h3>
     <div class="seg" style="border-color:var(--line)"><button type="button" id="om1" class="${state.otsuMode === 1 ? "on" : ""}">Otsu 1 · seluruh citra</button><button type="button" id="om2" class="${state.otsuMode === 2 ? "on" : ""}">Otsu 2 · dalam kotak toraks</button></div></div>
     <div class="grid2">${film("cvOtsu", "geser t di kanan", "", leg([["box", "rgb(40,120,255)", "piksel ≤ t (kelas 0, gelap)"], ["box", "#3a3f55", "di luar kotak (Otsu 2)"], ["rg", "#ffd34d", "kotak toraks"]]))}
@@ -987,7 +1093,7 @@ terbaik: t* = ${Cv.best}, σ²_B = ${fmt(ob.sb, 1)}${mode === 2 ? `  (Python: t 
     playTimer = requestAnimationFrame(step);
   };
   drawOtsu();
-  wireAnim(s);
+  wireAnim(s); wireGaleri(s); wireSim();
 
   let c = paint($("#cvTor"), s.MK.map((m) => (m & 1) ? 235 : 25), N, N); boxLine(c, s);
   $("#pkol").innerHTML = svgLines([{ d: s.toraks.profil_kolom, c: css("--accent") }], { h: 110, ymax: 1, label: "profil kolom", hlines: [{ v: D.config.PROFILE_THRESHOLD, c: css("--tb"), t: "0,25" }], vlines: [{ v: x0, c: "#d9a400", t: "x0" }, { v: x1, c: "#d9a400", t: "x1" }], xt: [[0, 0], [255, 255]] });
@@ -1265,7 +1371,7 @@ function renderDok(el) {
       <tr><td>3</td><td class="l">Jalankan pipeline penuh dengan dataset asli (±1–3 menit di laptop 8–16 thread)</td></tr>
       <tr><td>4</td><td class="l">Uji instalasi dengan 160 rontgen sintetis (±30 detik)</td></tr>
       <tr><td>5</td><td class="l">Bungkus folder menjadi ZIP untuk dibagikan</td></tr>
-      <tr><td>6</td><td class="l">Buat video animasi masking M1–M8 (MP4) untuk 2 contoh demo, di <code>hasil\\video\\</code></td></tr></table></div></li></ol>
+      <tr><td>6</td><td class="l">Buat video + poster ilustrasi masking M1–M8 (MP4 + PNG) untuk 2 contoh demo, di <code>hasil\\video\\</code></td></tr></table></div></li></ol>
     <p class="small muted">Dibuat ${esc(R.dibuat)}. Hasil di folder <code>hasil\\</code> bisa langsung dibuka tanpa menjalankan ulang.</p></div>
    <div class="card"><h3>File program (satu file per orang)</h3><div class="scroll"><table><tr><th class="l">File</th><th class="l">Pemilik</th><th class="l">Isi</th></tr>
     ${[["paru/tahap0_data.py", "Mia", "inventaris, pHash, union-find grup kembar, bagi 80/20, salin data uji"],
@@ -1281,7 +1387,8 @@ function renderDok(el) {
        ["paru/demo.py + demo_template.html", "bersama", "membuat halaman ini"],
        ["materi.py", "bersama", "teks bersama demo & aplikasi: dasar & rumus baku, kamus simbol, data yang dipakai, panduan ujian"],
        ["animasi_masking.py", "Ridlo", "animasi masking 14 adegan (demo, aplikasi, video MP4)"],
-       ["alat/buat_video_masking.py", "Ridlo", "membuat hasil/video/masking_<nama>.mp4 (menu 6)"]].map((r) => `<tr><td class="l mono small">${r[0]}</td><td class="l">${r[1]}</td><td class="l small">${r[2]}</td></tr>`).join("")}</table></div></div></div>
+       ["simulasi_masking.py", "Ridlo", "simulasi hitung tangan rontgen mini 28×28, penjelasan per piksel"],
+       ["alat/buat_video_masking.py", "Ridlo", "membuat hasil/video/masking_<nama>.mp4 + poster ilustrasi PNG (menu 6)"]].map((r) => `<tr><td class="l mono small">${r[0]}</td><td class="l">${r[1]}</td><td class="l small">${r[2]}</td></tr>`).join("")}</table></div></div></div>
   <div class="grid2"><div class="card"><h3>Hasil yang ditulis pipeline</h3><div class="scroll"><table><tr><th class="l">File</th><th class="l">Isi</th></tr>
     ${[["hasil/0_data/pembagian.csv", "daftar citra dipakai + bagian latih/uji + grup kembar"], ["hasil/0_data/pasangan_kembar.csv", "semua pasangan Hamming ≤ 5"], ["hasil/2_segmentasi/qc_segmentasi.csv", "berhasil/gagal per kelas & sumber"], ["hasil/2_segmentasi/segmentasi_gagal.csv", "file yang gagal + alasannya"], ["hasil/3_fitur/fitur.csv", "12 fitur semua citra"], ["hasil/3_fitur/statistik_fitur_latih.csv", "kuartil per kelas + AUC 1 fitur"], ["hasil/4_model/model.pkl", "model (scaler + LR + threshold)"], ["hasil/4_model/bobot_model.csv", "bobot setiap fitur"], ["hasil/5_evaluasi/skor_uji.csv", "skor & status TP/FN/TN/FP tiap citra uji"], ["hasil/5_evaluasi/kinerja_per_sumber.csv", "metrik per rumah sakit"], ["hasil/ringkasan.json", "semua angka ringkas"], ["hasil/demo_paru.html", "halaman ini"]].map((r) => `<tr><td class="l mono small">${r[0]}</td><td class="l small">${r[1]}</td></tr>`).join("")}</table></div></div>
    <div class="card"><h3>Parameter</h3><div class="scroll"><table><tr><th class="l">Nama</th><th>Nilai</th><th class="l">Tahap</th></tr>

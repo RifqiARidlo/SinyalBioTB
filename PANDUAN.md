@@ -15,10 +15,12 @@ Kedua pintu masuk berisi penjelasan yang **sama** (satu sumber teks: `materi.py`
 | 🔎 Data apa yang dipakai Otsu dan masking? | tab Ridlo | tab 2 Segmentasi + bab 4b |
 | 📖 Kamus simbol (43 simbol: cara baca + arti) | tab Ridlo | tab 2 Segmentasi + bab 4b |
 | 🎬 Animasi masking 14 adegan (Data → Otsu 1 → M1 … M8 → Arya) | tab Ridlo, tombol Putar | tab 2 Segmentasi + bab 4b, tombol Putar + buat MP4 |
+| 🖼️ Ilustrasi semua 14 langkah dalam satu layar (+ poster PNG) | tab Ridlo | tab 2 Segmentasi + bab 4b, tombol unduh poster |
+| 🧪 Simulasi hitung tangan: rontgen mini 28×28, 13 langkah, angka di setiap piksel, klik/pilih piksel → hitungannya | tab Ridlo (klik kotak) | tab 2 Segmentasi + bab 4b (isi x, y) |
 | Masking lengkap M1–M8 (rumus per komponen + angka + alasan) | tab Ridlo | tab 2 Segmentasi + bab 4b |
 | 🎓 Panduan ujian (tanya-jawab per orang) | tab Panduan Ujian | tab 🎓 Panduan ujian |
 
-**Video**: menu 6 membuat `hasil\video\masking_<nama>.mp4` (±70 detik, 14 adegan) untuk 2 contoh demo; bisa diputar di PowerPoint,
+**Video + poster**: menu 6 membuat `hasil\video\masking_<nama>.mp4` (±70 detik, 14 adegan) dan `ilustrasi_masking_<nama>.png` (semua langkah dalam 1 gambar) untuk 2 contoh demo; bisa diputar di PowerPoint,
 browser, dan HP. Rontgen lain: `python alat\buat_video_masking.py --file <png>` atau tombol "Buat video MP4" di aplikasi.
 Video H.264 butuh ffmpeg (paket `imageio-ffmpeg`, opsional); tanpa ffmpeg dibuat MP4 codec mp4v (VLC/Windows/PowerPoint).
 
@@ -103,6 +105,7 @@ Threshold dipilih di data latih untuk sensitivitas 90%; di data uji tercapai 86,
 hasil\
   demo_paru.html                    halaman penjelasan semua tahap
   video\masking_<nama>.mp4          animasi masking M1–M8 (menu 6)
+  video\ilustrasi_masking_<nama>.png  semua langkah masking dalam 1 gambar (menu 6)
   ringkasan.json                    semua angka ringkas
   0_data\pembagian.csv              citra dipakai + latih/uji + grup kembar
   0_data\pasangan_kembar.csv

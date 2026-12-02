@@ -29,6 +29,7 @@ from .umum import baca_json
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # materi.py & animasi_masking.py ada di folder utama
 import animasi_masking as AM  # noqa: E402
 import materi  # noqa: E402
+import simulasi_masking as SM  # noqa: E402
 
 TEMPLATE = Path(__file__).with_name("demo_template.html")
 
@@ -192,6 +193,12 @@ def _animasi(pre: dict, seg: dict) -> dict:
     return {"adegan": AM.adegan(J), "bits": _b64(dd["bits"]), "waktu": _b64(dd["waktu"]), "waktu_maks": dd["waktu_maks"]}
 
 
+def simulasi_demo() -> dict:
+    """Simulasi mini 28×28 hitung tangan (sama dengan aplikasi)."""
+    R = SM.hitung()
+    return {**R, "langkah": SM.langkah(R), "nama_nilai": {str(k): v for k, v in SM.NAMA_NILAI.items()}}
+
+
 def materi_demo() -> dict:
     """Teks bersama (materi.py) yang juga dipakai aplikasi Streamlit."""
     return {"bab": materi.BAB, "dasar": [{"dasar": d, "rumus": r, "simbol": s, "sumber": b} for d, r, s, b in materi.DASAR],
@@ -303,6 +310,7 @@ def buat_demo(out: Path, df: pd.DataFrame, ringkasan: dict, stat: pd.DataFrame, 
         "config": {k: getattr(C, k) for k in dir(C) if k.isupper()},
         "kode": kode_sumber(),
         "materi": materi_demo(),
+        "simulasi": simulasi_demo(),
     }
     D = _bersih(D)
     js = json.dumps(D, ensure_ascii=False, allow_nan=False, separators=(",", ":"), default=lambda o: o.item() if hasattr(o, "item") else str(o))

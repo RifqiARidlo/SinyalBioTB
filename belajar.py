@@ -2081,10 +2081,79 @@ def animasi(c, kunci: str) -> None:
             st.video(str(jadi))
 
 
+def galeri_langkah(c, kunci: str) -> None:
+    """Ilustrasi semua adegan sekaligus (sama dengan demo HTML dan poster PNG di hasil/video/)."""
+    import animasi_masking as AM
+    st.markdown("#### 🖼️ Ilustrasi semua langkah sekaligus (rontgen ini)")
+    J = AM.jejak(c.pre, c.seg)
+    A = AM.adegan(J)
+    for mulai in range(0, len(A), 5):
+        kol = st.columns(5)
+        for k, a in zip(kol, A[mulai:mulai + 5]):
+            k.image(AM._citra(J, a, 1.0), width="stretch")
+            k.caption(f"**{A.index(a) + 1}. {a['kode']}** · {a['judul'].split(' · ', 1)[-1]} — data: {a['data']}")
+    jadi = Path(c.HASIL) / "video" / f"ilustrasi_masking_{Path(c.nama).stem}.png"
+    st.download_button("⬇ Unduh poster PNG (semua langkah)", _png_bytes(AM.poster(J, Path(c.nama).stem)),
+                       file_name=jadi.name, mime="image/png", key=f"poster_{kunci}_{c.nama}")
+
+
+def _png_bytes(im) -> bytes:
+    import io
+    b = io.BytesIO()
+    im.save(b, format="PNG")
+    return b.getvalue()
+
+
+def simulasi_mini(kunci: str) -> None:
+    """Simulasi hitung tangan 28×28 (isi sama dengan demo HTML)."""
+    import simulasi_masking as SM
+    R = SM.hitung()
+    L = SM.langkah(R)
+    st.markdown(f"#### 🧪 Simulasi hitung tangan: rontgen mini {R['M']}×{R['M']}, langkah demi langkah")
+    st.caption("Rontgen buatan kecil supaya setiap piksel bisa dihitung tangan. Rumus dan fungsi sama dengan pipeline; beberapa ukuran "
+               "diperkecil sebanding (lihat tabel parameter). Pilih langkah, lalu pilih piksel (x, y) untuk melihat hitungannya.")
+    kode = [l_["kode"] for l_ in L]
+    i = st.select_slider("Langkah simulasi", options=list(range(len(L))), value=0, format_func=lambda k: kode[k], key=f"sim_i_{kunci}")
+    a1, a2 = st.columns(2)
+    x = a1.number_input("piksel x (kolom)", 0, R["M"] - 1, 19, key=f"sim_x_{kunci}")
+    y = a2.number_input("piksel y (baris)", 0, R["M"] - 1, 12, key=f"sim_y_{kunci}")
+    l_ = L[i]
+    st.markdown(f"**{l_['judul']}**")
+    st.code(l_["rumus"], language=None)
+    st.markdown(l_["teks"])
+    st.info("👉 " + SM.jelaskan_sel(R, l_["kode"], int(x), int(y)))
+    kol = st.columns(len(l_["panel"]))
+    for k, (key, jenis) in zip(kol, l_["panel"]):
+        k.markdown(SM.grid_html(R, key, jenis, l_["kode"], (int(x), int(y))), unsafe_allow_html=True)
+    tb = l_.get("tabel")
+    if tb in ("otsu1", "otsu2"):
+        o = R[tb]
+        st.caption("Histogram: " + " · ".join(f"n({v}) = {c_}" for v, c_ in o["nilai"].items()) + f" · N = {o['N']}")
+        df = pd.DataFrame(o["tabel"]).rename(columns={"n0": "n₀ (≤ t)", "n1": "n₁ (> t)", "w0": "w₀", "w1": "w₁", "mu0": "μ₀", "mu1": "μ₁", "sb2": "σ²_B"})
+        st.dataframe(df, hide_index=True, width="stretch")
+        st.caption(f"σ²_B terbesar di t = {o['t']}. σ²_T = {o['sT2']}, η = {o['eta']}.")
+    elif tb == "profil":
+        x0 = R["kotak"][0]
+        st.dataframe(pd.DataFrame({"kolom x": range(R["M"]), "P_x": R["Px"],
+                                   "Ī(x)": [R["Ibar"][j - x0] if x0 <= j <= R["kotak"][1] else "" for j in range(R["M"])]}).T.astype(str),
+                     width="stretch")
+    elif tb == "kupas":
+        c_ = R["contoh_kupas"]
+        st.caption(f"Contoh kupas dari kiri di baris y = {c_['y']}: run = hasil kali G dari tepi kiri kotak sampai titik itu.")
+        st.dataframe(pd.DataFrame({"x": [j + c_["x0"] for j in range(len(c_["G"]))], "G": c_["G"], "run": c_["run"]}).T, width="stretch")
+    elif tb in ("komp_E", "komp_S"):
+        st.dataframe(pd.DataFrame(R[tb]), hide_index=True, width="stretch")
+    with st.expander("Parameter versi mini vs pipeline 256×256"):
+        st.dataframe(pd.DataFrame(R["param"], columns=["parameter", f"mini {R['M']}×{R['M']}", "pipeline 256×256", "catatan"]).astype(str),
+                     hide_index=True, width="stretch")
+
+
 def materi_masking(c, kunci: str) -> None:
     alur_data()
     kamus_simbol()
     animasi(c, kunci)
+    galeri_langkah(c, kunci)
+    simulasi_mini(kunci)
 
 
 def konteks(A, r, model, THR, STAT, SKOR, R, P, X, Y, H, nama, bagian, hasil_dir: Path, root: Path):

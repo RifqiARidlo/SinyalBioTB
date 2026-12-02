@@ -474,3 +474,32 @@ def mp4_bytes(frames) -> tuple[bytes | None, str | None]:
         p = Path(td) / "a.mp4"
         jenis = ke_mp4(frames, p)
         return (p.read_bytes() if jenis else None), jenis
+
+
+def poster(J: dict, judul_file: str = "", kolom: int = 4, sisi: int = 300) -> Image.Image:
+    """Ilustrasi semua adegan dalam satu gambar (untuk PowerPoint/cetak). Gambar sama dengan animasi pada p = 1."""
+    A = adegan(J)
+    baris = -(-len(A) // kolom)
+    cap = 92
+    W, H = kolom * (sisi + 16) + 16, 64 + baris * (sisi + cap + 16)
+    img = Image.new("RGB", (W, H), (15, 19, 40))
+    d = ImageDraw.Draw(img)
+    d.text((16, 14), "TBChestXray · ilustrasi masking M1–M8" + (f" · {judul_file}" if judul_file else ""), font=_f(26, "b"), fill=(159, 176, 255))
+    s = sisi / N
+    for i, a in enumerate(A):
+        cx, cy = 16 + (i % kolom) * (sisi + 16), 64 + (i // kolom) * (sisi + cap + 16)
+        img.paste(Image.fromarray(_citra(J, a, 1.0)).resize((sisi, sisi), Image.NEAREST), (cx, cy))
+        if a["kode"] not in ("Data", "Otsu 1", "M1", "Arya"):
+            x0, x1, y0, y1 = J["kotak"]
+            d.rectangle([cx + x0 * s, cy + y0 * s, cx + (x1 + 1) * s, cy + (y1 + 1) * s], outline=WARNA["kotak"], width=2)
+            if a["kode"] in ("M2", "M7", "M8"):
+                mx = cx + (J["mid"] + .5) * s
+                d.line([mx, cy + y0 * s, mx, cy + (y1 + 1) * s], fill=WARNA["tengah"], width=2)
+        y = cy + sisi + 4
+        for ln in _bungkus(d, f"{i + 1}. {a['judul']}", _f(15, "b"), sisi)[:2]:
+            d.text((cx, y), ln, font=_f(15, "b"), fill=(240, 242, 255))
+            y += 19
+        for ln in _bungkus(d, "data: " + a["data"], _f(13), sisi)[:3]:
+            d.text((cx, y), ln, font=_f(13), fill=(63, 211, 163))
+            y += 16
+    return img
