@@ -314,8 +314,11 @@ def _jejak_piksel(c, x: int, y: int, luar: np.ndarray, ku: dict, kp: dict) -> li
         else:
             return out
     if v <= t2:
+        kr = _kupas_rinci(seg["gelap"], seg["toraks"]["kotak"])
+        arah = [k for k, m in kr["arah"].items() if m[y, x]]
         if not tambah("3 · dikupas dari tepi?", "jalan lurus dari tepi kotak sampai piksel terang pertama",
-                      "ya: gelap tersambung lurus ke tepi = di luar dinding dada" if luar[y, x] else "tidak: terhalang piksel terang (dinding dada)", not luar[y, x]):
+                      f"ya, dari {' & '.join(arah)}: gelap tersambung lurus ke tepi = dianggap di luar dinding dada" if luar[y, x]
+                      else "tidak: terhalang piksel terang (dinding dada)", not luar[y, x]):
             return out
         lanjut = bool(ku["tanpa_udara"][y, x])
         if ku["udara"][y, x]:
@@ -350,7 +353,8 @@ def _jejak_piksel(c, x: int, y: int, luar: np.ndarray, ku: dict, kp: dict) -> li
 
 SEBAB_BAWAH = {
     "terang": ("piksel di bawahnya TERANG (> t₂): kubah diafragma, hati/limpa, jantung", (242, 166, 90)),
-    "kupas": ("gelap, tetapi tersambung lurus ke tepi bawah kotak → dikupas", (232, 64, 127)),
+    "kupas_bawah": ("gelap, tetapi tersambung lurus ke tepi BAWAH kotak (≤ 15% tinggi) → dikupas", (232, 64, 127)),
+    "kupas_samping": ("gelap dan tersambung lurus ke tepi KIRI/KANAN kotak → dikupas (udara luar, atau paru yang menyentuh tepi foto)", (255, 60, 60)),
     "udara": ("gelap, tetapi masuk potongan udara luar", (255, 110, 160)),
     "erosi": (f"gelap, tetapi terputus saat erosi r = {C.ERODE_RADIUS} (sambungan tipis)", (199, 155, 255)),
     "lain": ("gelap, tetapi potongan lain yang tidak tersambung (gas lambung/usus) → dibuang", (63, 211, 200)),
@@ -358,7 +362,7 @@ SEBAB_BAWAH = {
 }
 
 
-def _sebab_batas_bawah(c, luar: np.ndarray, ku: dict, kp: dict) -> dict:
+def _sebab_batas_bawah(c, luar: np.ndarray, ku: dict, kp: dict, kr: dict) -> dict:
     """Untuk setiap kolom paru: piksel tepat DI BAWAH ujung bawah masker, dan aturan mana yang menghentikan paru di situ."""
     seg = c.seg
     t2 = seg["otsu"]["t"]
@@ -377,7 +381,7 @@ def _sebab_batas_bawah(c, luar: np.ndarray, ku: dict, kp: dict) -> dict:
             elif c.hl[yy, x] > t2:
                 sb = "terang"
             elif luar[yy, x]:
-                sb = "kupas"
+                sb = "kupas_bawah" if kr["arah"]["bawah"][yy, x] or kr["arah"]["atas"][yy, x] else "kupas_samping"
             elif ku["udara"][yy, x]:
                 sb = "udara"
             elif seg["tersambung"][yy, x] and kp["labc"][yy, x] != k_pilih:
@@ -389,6 +393,27 @@ def _sebab_batas_bawah(c, luar: np.ndarray, ku: dict, kp: dict) -> dict:
     return {"titik": titik_ujung, "hitung": hitung}
 
 
+def _peringatan_foto_rapat(c, kr: dict) -> None:
+    """Deteksi 2 keadaan yang membuat aturan segmentasi berperilaku lain: kotak = seluruh citra, dan paru menyentuh tepi kiri/kanan."""
+    seg = c.seg
+    x0, x1, y0, y1 = seg["toraks"]["kotak"]
+    if (x1 - x0 + 1) * (y1 - y0 + 1) >= 0.97 * N * N:
+        st.warning(f"**Foto terpotong rapat: kotak toraks = hampir seluruh citra** (x {x0}…{x1}, y {y0}…{y1}). Otsu 1 tidak menemukan latar hitam, "
+                   f"karena tubuh mengisi seluruh foto. Setiap kolom dan baris punya > {C.PROFILE_THRESHOLD:.0%} piksel 'tubuh', jadi kotak tidak memotong apa pun. "
+                   f"Akibatnya Otsu 2 menghitung piksel yang SAMA dengan Otsu 1, sehingga t₂ = t₁ = {seg['otsu']['t']}.")
+    lab, _ = _label(seg["gelap"] | seg["paru"])                    # daerah gelap yang tersambung dengan paru
+    ids = np.unique(lab[seg["paru"]])
+    samping = (kr["arah"]["kiri"] | kr["arah"]["kanan"]) & np.isin(lab, ids[ids > 0]) & ~seg["paru"]
+    if samping.sum() > 0.05 * max(1, seg["paru"].sum()):
+        st.info(f"**{samping.sum():,} piksel gelap yang tersambung dengan paru dikupas dari tepi kiri/kanan** (merah di gambar). ".replace(",", ".")
+                + "Kupas tepi berjalan dari tepi kotak ke dalam selama piksel masih gelap, dan berhenti di piksel terang pertama (biasanya dinding dada). "
+                "Daerah merah bisa berupa (a) **udara di luar tubuh** yang memang benar dibuang, atau (b) **bagian paru yang menyentuh tepi foto**: "
+                "kalau foto dipotong pas di paru sehingga dinding dada tidak terlihat, tidak ada piksel terang yang menghentikan langkah, jadi paru ikut "
+                f"terbuang. Dari kiri/kanan panjang kupas tidak dibatasi (dari atas/bawah dibatasi {C.KUPAS_MAKS_ATAS_BAWAH:.0%} tinggi kotak). "
+                "Kalau merahnya menempel langsung di bawah/samping paru dengan batas lurus, itu kasus (b): keterbatasan aturan, bukan salah hitung.")
+        im = _warnai(c.hl, [(seg["kanan"], KANAN), (seg["kiri"], KIRI), (samping, (255, 60, 60))], .6)
+        st.image(c.H.kotak(im, seg, False), caption="merah = gelap di sebelah paru yang terbuang oleh kupas dari kiri/kanan", width=360)
+
 # ================================================================ BAB · KENAPA MASKER BEGINI
 def bab_kenapa(c) -> None:
     f, pc, seg = c.f, c.pc, c.seg
@@ -396,9 +421,11 @@ def bab_kenapa(c) -> None:
     x0, x1, y0, y1 = seg["toraks"]["kotak"]
     t2 = seg["otsu"]["t"]
     luar = kupas_tepi(seg["gelap"], seg["toraks"]["kotak"])
+    kr = _kupas_rinci(seg["gelap"], seg["toraks"]["kotak"])
     ku = _komponen_udara(seg, luar)
     kp = _komponen_paru(seg)
     st.subheader("Kenapa masker paru berbentuk begini? Dasar setiap keputusan")
+    _peringatan_foto_rapat(c, kr)
     _kartu("Citra halus (sesudah CLAHE + Gaussian) dan semua masker perantara dari bab 4–8.",
            "Untuk satu piksel: aturan mana yang dilewati dan mana yang menghentikannya. Untuk batas bawah: aturan apa yang menghentikan paru di setiap kolom.",
            "Masker hanya berdasarkan <b>kecerahan</b> (gelap = berisi udara) dan <b>bentuk/posisi</b> (tersambung, menempel tepi, luas, sisi garis tengah). "
@@ -425,7 +452,7 @@ def bab_kenapa(c) -> None:
     akhir = "PARU " + ("KANAN" if seg["kanan"][Y, X] else "KIRI") if seg["paru"][Y, X] else "BUKAN PARU"
     j2.markdown(f"Kesimpulan: piksel ({X}, {Y}) = **{akhir}**. Baris terakhir tabel = aturan yang memutuskan.")
     _step(3, "Kenapa batas BAWAH paru terpotong di situ?")
-    sb = _sebab_batas_bawah(c, luar, ku, kp)
+    sb = _sebab_batas_bawah(c, luar, ku, kp, kr)
     tot = max(1, sum(sb["hitung"].values()))
     im = _rgb(c.rs).copy()
     for _, x, yb, k in sb["titik"]:
@@ -960,6 +987,17 @@ def bab_otsu(c) -> None:
            f"nilai > {t} → {'0' if dua else '1 (tubuh)'}.",
            f"Satu angka t* dan masker biner 256×256. {'Masker gelap → kupas tepi (bab 6).' if dua else 'Masker tubuh → kotak toraks (bab 5).'}")
     _cek(t == o_pipa["t"], f"t* hitungan ulang = {t}, t* yang dipakai pipeline = {o_pipa['t']}")
+    st.markdown(f"""
+**Ringkasan 30 detik**
+- **Pertanyaan yang dijawab Otsu:** "angka batas t berapa yang paling bagus membelah piksel menjadi kelompok gelap dan terang?"
+- **Yang dicoba:** semua t = 0, 1, 2, …, 255 (256 kemungkinan). Tidak ada tebakan, tidak ada latihan.
+- **Nilai untuk setiap t:** σ²_B(t) = w₀·w₁·(μ₀ − μ₁)². Isinya: berapa banyak piksel di tiap kelompok (w) dikali kuadrat jarak rata-rata kedua kelompok (μ).
+- **Hasil terbaik:** t dengan σ²_B terbesar. Di rontgen ini **t* = {t}**: kelompok gelap {pc(q['w0'][t])} piksel, rata-rata {f(q['mu0'][t], 1)};
+  kelompok terang rata-rata {f(q['mu1'][t], 1)}.
+- **Parameter Otsu yang disetel manusia: TIDAK ADA.** Kriterianya tetap (σ²_B maksimum). Yang ditentukan programmer hanya:
+  (1) **piksel mana yang masuk** histogram (seluruh citra untuk Otsu 1, kotak toraks untuk Otsu 2), dan
+  (2) **pra-proses sebelumnya** (CLAHE clip {C.CLAHE_CLIP}, Gaussian σ = {C.SMOOTH_SIGMA}), yang mengubah bentuk histogram.
+""")
 
     _step(1, "Data masuk: piksel mana yang dihitung")
     a1, a2 = st.columns([1, 1.25])
@@ -1122,6 +1160,7 @@ def bab_kotak(c) -> None:
            f"Kotak x = {x0}…{x1}, y = {y0}…{y1} ({x1 - x0 + 1}×{y1 - y0 + 1} px) dan garis tengah x = {mid}.")
     bt2 = batas_toraks(c.hl)
     _cek(bt2["kotak"] == bt["kotak"] and bt2["garis_tengah"] == mid, "hitungan ulang batas_toraks() sama dengan pipeline")
+    _peringatan_foto_rapat(c, _kupas_rinci(seg["gelap"], bt["kotak"]))
     _step(1, "Profil kolom dan baris")
     a1, a2 = st.columns([1, 1.6])
     im = c.H.kotak(_rgb(tubuh, True), seg)
