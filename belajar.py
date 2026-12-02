@@ -998,6 +998,26 @@ def bab_otsu(c) -> None:
   (1) **piksel mana yang masuk** histogram (seluruh citra untuk Otsu 1, kotak toraks untuk Otsu 2), dan
   (2) **pra-proses sebelumnya** (CLAHE clip {C.CLAHE_CLIP}, Gaussian σ = {C.SMOOTH_SIGMA}), yang mengubah bentuk histogram.
 """)
+    with st.expander("📖 Kamus simbol: σ², B, W, w, μ — apa artinya dan dari mana angkanya", expanded=True):
+        st.markdown(f"""
+| Simbol | Dibaca | Arti | Dari mana angkanya (rontgen ini, t = {t}) |
+|---|---|---|---|
+| n(i) | jumlah piksel bernilai i | tinggi batang histogram di nilai i | dihitung langsung: hitung berapa piksel bernilai 0, 1, …, 255 |
+| N | jumlah semua piksel | | {f(n, 0)} |
+| **w₀** | bobot kelas 0 | **proporsi** piksel gelap (≤ t) dari semua piksel, 0–1 | n₀ / N = {f(int(q['hist'][:t + 1].sum()), 0)} / {f(n, 0)} = {f(q['w0'][t], 4)} |
+| **w₁** | bobot kelas 1 | proporsi piksel terang (> t) | 1 − w₀ = {f(q['w1'][t], 4)} |
+| **μ₀** | "mu nol" | **rata-rata nilai** piksel gelap | jumlahkan nilai semua piksel gelap, bagi banyaknya: Σ i·n(i) / n₀ = {f(q['mu0'][t], 2)} |
+| **μ₁** | "mu satu" | rata-rata nilai piksel terang | Σ i·n(i) / n₁ untuk i > t = {f(q['mu1'][t], 2)} |
+| μ_T | rata-rata total | rata-rata semua piksel | {f(q['muT'], 2)} = w₀·μ₀ + w₁·μ₁ |
+| σ | sigma | **simpangan baku** (standar deviasi): rata-rata jarak piksel dari rata-ratanya, satuan sama dengan piksel | |
+| **σ²** | sigma kuadrat | **varians** = simpangan baku DIKUADRATKAN. Jadi σ²_B **bukan** standar deviasi, tetapi varians | |
+| **B** | *between* | **antar** kelas: seberapa jauh kedua kelompok satu sama lain | σ²_B = {f(q['sb2'][t], 1)} (σ_B = √ = {f(np.sqrt(q['sb2'][t]), 2)}) |
+| **W** | *within* | **di dalam** kelas: seberapa beragam piksel di dalam masing-masing kelompok | σ²_W = {f(q['sw2'][t], 1)} |
+| T | *total* | varians semua piksel, tidak bergantung t | σ²_T = {f(q['sT2'], 1)} = σ²_B + σ²_W |
+
+Satuan: w tanpa satuan (proporsi), μ dalam "level kecerahan 0–255", σ² dalam "level²".
+""")
+
 
     _step(1, "Data masuk: piksel mana yang dihitung")
     a1, a2 = st.columns([1, 1.25])
@@ -1058,6 +1078,36 @@ def bab_otsu(c) -> None:
     ax.set_xlabel("t")
     _leg(ax)
     _show(fig)
+    _step("4b", "Arti σ²_B dengan gambar: ganti setiap piksel dengan rata-rata kelompoknya")
+    dua_nilai = np.where(c.hl <= t, q["mu0"][t], q["mu1"][t])
+    sisa = c.hl.astype(np.float64) - dua_nilai
+    vb = float(((dua_nilai[area] - q["muT"]) ** 2).mean())
+    vw = float((sisa[area] ** 2).mean())
+    g1, g2, g3 = st.columns(3)
+    im0 = _rgb(c.hl).astype(np.float64)
+    im0[~area] *= .25
+    g1.image(im0.astype(np.uint8), caption=f"ASLI: {len(np.unique(vals))} nilai berbeda, varians σ²_T = {f(q['sT2'], 0)}", width="stretch")
+    im1 = _rgb(np.clip(dua_nilai, 0, 255)).astype(np.float64)
+    im1[~area] *= .25
+    g2.image(im1.astype(np.uint8), caption=f"Setiap piksel → μ₀ = {f(q['mu0'][t], 1)} atau μ₁ = {f(q['mu1'][t], 1)}: varians = σ²_B = {f(vb, 0)}", width="stretch")
+    im2 = _rgb(np.clip(128 + 2 * sisa, 0, 255)).astype(np.float64)
+    im2[~area] *= .25
+    g3.image(im2.astype(np.uint8), caption=f"Sisa (asli − rata-rata kelompok): varians = σ²_W = {f(vw, 0)}", width="stretch")
+    st.markdown(f"""
+- **Gambar tengah** adalah citra yang hanya punya 2 nilai: setiap piksel gelap diganti μ₀, setiap piksel terang diganti μ₁.
+  Varians gambar ini = **σ²_B** (varians *antar* kelas). Cara hitungnya:
+  σ²_B = w₀·(μ₀ − μ_T)² + w₁·(μ₁ − μ_T)² = {f(q['w0'][t], 3)}·({f(q['mu0'][t], 1)} − {f(q['muT'], 1)})² + {f(q['w1'][t], 3)}·({f(q['mu1'][t], 1)} − {f(q['muT'], 1)})² = **{f(vb, 1)}**.
+  Rumus pendek w₀·w₁·(μ₀ − μ₁)² memberi angka yang sama ({f(q['sb2'][t], 1)}); itu hasil penyederhanaan aljabar.
+- **Gambar kanan** adalah yang **hilang** saat citra diringkas menjadi 2 nilai: keragaman di dalam masing-masing kelompok = **σ²_W**.
+- Keduanya selalu berjumlah varians total: {f(vb, 1)} + {f(vw, 1)} = {f(vb + vw, 1)} = σ²_T.
+
+**Kenapa dipilih σ²_B yang TERBESAR?** σ²_T tetap (tidak bergantung t). Jadi σ²_B terbesar = σ²_W **terkecil**, artinya:
+1. kedua kelompok **sejauh mungkin** satu sama lain (μ₀ jauh dari μ₁), dan
+2. setiap kelompok **seseragam mungkin** di dalamnya (piksel gelap mirip-mirip, piksel terang mirip-mirip).
+
+Itu definisi "pemisahan paling bersih". Ringkasan 2 nilai (gambar tengah) menyimpan sebanyak mungkin informasi citra asli. η = σ²_B / σ²_T = {pc(q['sb2'][t] / q['sT2'])}
+artinya {pc(q['sb2'][t] / q['sT2'])} keragaman kecerahan tertangkap hanya oleh "gelap vs terang".
+""")
     _step(5, "Tabel keputusan: bandingkan beberapa calon t")
     calon = sorted({int(np.clip(t + d, 0, 254)) for d in (-60, -30, -15, -5, -1, 0, 1, 5, 15, 30, 60)})
     calon = [k for k in calon if v[k]]
@@ -1137,6 +1187,58 @@ def bab_otsu(c) -> None:
             st.caption("Beberapa t punya σ²_B sama karena tidak ada piksel di antaranya (kelompoknya identik). np.argmax mengambil t terkecil.")
         st.markdown("Hasil masker 0/1 (1 = gelap, ≤ t):")
         st.dataframe(pd.DataFrame((mat <= t_tangan).astype(int), columns=awal.columns), hide_index=True)
+    _step(10, "Otsu 1 vs Otsu 2: rumus sama, data masuk beda, tujuan beda")
+    o1, o2 = seg["toraks"]["otsu"], seg["otsu"]
+    x0, x1, y0, y1 = seg["toraks"]["kotak"]
+    q1, q2 = _otsu_lengkap(o1), _otsu_lengkap(o2)
+    st.dataframe(pd.DataFrame({
+        "": ["data masuk", "jumlah piksel N", "kelompok gelap (≤ t) berarti", "kelompok terang (> t) berarti", "t* rontgen ini",
+             "w₀ / w₁", "μ₀ / μ₁", "η = σ²_B / σ²_T", "keluaran", "dipakai untuk"],
+        "Otsu 1": ["SEMUA piksel citra halus 256×256", f(int(q1["n"]), 0), "latar hitam di luar tubuh + paru", "tubuh (jaringan, tulang)", str(o1["t"]),
+                   f"{f(o1['w0'], 3)} / {f(o1['w1'], 3)}", f"{f(o1['mu0'], 1)} / {f(o1['mu1'], 1)}", f(o1["eta"], 3),
+                   "masker TUBUH (1 = piksel > t₁)", f"profil kolom/baris → kotak toraks x {x0}…{x1}, y {y0}…{y1}; tidak langsung jadi paru"],
+        "Otsu 2": [f"hanya piksel DI DALAM kotak toraks", f(int(q2["n"]), 0), "paru (berisi udara)", "jantung, tulang, diafragma, otot", str(o2["t"]),
+                   f"{f(o2['w0'], 3)} / {f(o2['w1'], 3)}", f"{f(o2['mu0'], 1)} / {f(o2['mu1'], 1)}", f(o2["eta"], 3),
+                   "masker GELAP (1 = piksel ≤ t₂ dan di kotak)", "bahan mentah masker paru (dibersihkan di bab 6–8)"],
+    }), hide_index=True, width="stretch")
+    fig, axs = _fig(2, 10, 2.6)
+    for ax, o_, q_, nm in ((axs[0], o1, q1, "Otsu 1 · seluruh citra"), (axs[1], o2, q2, "Otsu 2 · dalam kotak")):
+        ax.bar(range(256), q_["hist"], color=[NBLUE if i <= o_["t"] else ABU for i in range(256)], width=1)
+        ax.axvline(o_["t"], color=PINK, lw=1.5)
+        ax.set_title(f"{nm}: t* = {o_['t']}")
+        ax.set_xlabel("nilai piksel")
+    _show(fig)
+    st.markdown(f"""
+**Kenapa harus 2 kali?** Histogram seluruh citra berisi banyak latar hitam (di luar tubuh) dan label huruf. Otsu 1 membelah "latar vs tubuh", dan hasilnya
+dipakai hanya untuk menentukan **di mana dada berada** (kotak). Di dalam kotak, latar hitam sebagian besar sudah terbuang, jadi histogramnya
+didominasi paru vs jaringan. Otsu 2 menghitung ulang t di data yang lebih "bersih" ini, sehingga batasnya pas untuk paru.
+{'**Di rontgen ini kotak = hampir seluruh citra (foto terpotong rapat), jadi Otsu 2 melihat data yang sama dengan Otsu 1 dan t₂ = t₁.**' if (x1 - x0 + 1) * (y1 - y0 + 1) >= .97 * N * N else f'Di rontgen ini t berubah dari {o1["t"]} ke {o2["t"]}.'}
+""")
+    _step(11, "Dari Otsu ke fitur: apa yang dibawa, apa yang tidak")
+    st.markdown(f"""
+Tabel-tabel di bab ini (histogram, w, μ, σ²_B untuk 256 nilai t) **hanya alat untuk memilih satu angka t**. Tabel itu **tidak** masuk ke fitur atau model.
+Yang mengalir ke tahap berikutnya:
+
+1. **t₂ = {o2['t']}** (1 angka) → membuat **masker gelap** 256×256 berisi 0/1.
+2. Masker gelap dibersihkan (kupas tepi, udara luar, closing, 2 terbesar, isi lubang) → **masker paru kanan** dan **masker paru kiri**.
+3. Masker itu dipakai sebagai **cetakan**: Arya mengambil piksel citra **resize** (kecerahan asli, bukan citra halus, bukan nilai 0/1) yang posisinya = 1 di cetakan.
+   Dari piksel itu dihitung 12 fitur (median z, std, GLCM, kekasaran, luas, asimetri).
+4. 12 fitur itu menjadi **1 baris data tabular** (1 baris = 1 rontgen, 12 kolom = 12 fitur) di `hasil/3_fitur/fitur.csv`. Semua baris data latih = tabel
+   yang dipelajari logistic regression.
+""")
+    F = c.r.get("fitur", {})
+    if seg["kanan"].any() and seg["kiri"].any():
+        pv = c.rs[seg["kanan"]].astype(np.float64)
+        h1, h2 = st.columns([1, 1.4])
+        h1.image(_warnai(c.rs, [(seg["kanan"], KANAN), (seg["kiri"], KIRI)], .45), caption="cetakan (masker) di atas citra resize", width="stretch")
+        h2.code(f"contoh: paru kanan\n"
+                f"  piksel resize di dalam cetakan: {f(pv.size, 0)} angka, mis. {', '.join(str(int(v_)) for v_ in pv[:8])}, …\n"
+                f"  std = √(Σ (x − rata2)² / n) = {f(pv.std(), 3)}         → kolom kanan_std = {f(F.get('kanan_std', float('nan')), 3)}\n"
+                f"  luas = {f(pv.size, 0)} / {f(int(seg['kotak'].sum()), 0)} piksel kotak = {f(pv.size / seg['kotak'].sum(), 4)}  → kolom kanan_luas\n"
+                f"angka t₂ = {o2['t']} sendiri TIDAK menjadi fitur; ia hanya menentukan cetakan.", language=None)
+        st.markdown("**Satu baris data tabular rontgen ini** (masuk ke model):")
+        st.dataframe(pd.DataFrame([{k: round(F[k], 4) for k in FEATURE_NAMES}]), hide_index=True, width="stretch")
+        st.caption("Kolom otsu1_t dan otsu2_t memang dicatat di hasil/semua_citra.csv, tetapi hanya untuk pemeriksaan (QC), bukan masukan model.")
     with st.expander("Tabel lengkap 256 baris: semua besaran Otsu untuk rontgen ini"):
         full = pd.DataFrame({"t": tt, "n(t)": q["hist"].astype(int), "p(t)": q["p"], "w₀": q["w0"], "w₁": q["w1"], "μ₀": q["mu0"], "μ₁": q["mu1"],
                              "σ²_B": q["sb2"], "σ²_W": q["sw2"]})

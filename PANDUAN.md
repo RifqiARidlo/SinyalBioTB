@@ -110,6 +110,19 @@ Pipeline tidak diubah.
 | 10 LR (Wuli) | standardisasi, air terjun kontribusi, sigmoid, latihan ulang dengan gradient descent (bobot = scikit-learn), pemilihan threshold |
 | 11 Evaluasi (Bryan) | confusion matrix, AUC tangan 4×4 + rumus peringkat, bootstrap CI, per sumber |
 
+## Batasan (diketahui, sengaja tidak diubah)
+
+Segmentasi hanya memakai kecerahan + aturan bentuk, jadi ada kasus yang memang tidak tertangani. Pipeline tidak diubah supaya angka evaluasi tetap sama.
+
+| Batasan | Penyebab | Contoh | Akibat |
+|---|---|---|---|
+| Foto terpotong rapat | tubuh mengisi seluruh foto, Otsu 1 tidak menemukan latar | `Tuberculosis-434.png` | kotak toraks = seluruh citra, Otsu 2 sama dengan Otsu 1 (t₂ = t₁) |
+| Paru menyentuh tepi kiri/kanan foto | kupas tepi berjalan ke dalam selama piksel gelap; dari kiri/kanan panjangnya tidak dibatasi, dan dinding dada yang biasanya menghentikannya tidak terlihat | `Tuberculosis-434.png` (paru kiri bawah) | bagian paru itu ikut dibuang sebagai "udara luar", batasnya lurus mendatar |
+| Paru di balik diafragma/jantung | bayangan hati, diafragma, jantung terang (> t₂) | hampir semua foto | sudut bawah belakang paru tidak masuk masker |
+| Foto portable AP | kontras rendah, posisi miring | sebagian FP di data uji | segmentasi berisik, skor bisa naik |
+
+Penjelasan dan visualnya: aplikasi → tab 📚 Belajar mendalam → bab 5 dan 8b (muncul peringatan otomatis).
+
 ## Masalah umum
 
 | Gejala | Solusi |
