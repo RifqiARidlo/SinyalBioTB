@@ -196,7 +196,7 @@ def _animasi(pre: dict, seg: dict) -> dict:
 def simulasi_demo() -> dict:
     """Simulasi mini 28×28 hitung tangan (sama dengan aplikasi)."""
     R = SM.hitung()
-    return {**R, "langkah": SM.langkah(R), "nama_nilai": {str(k): v for k, v in SM.NAMA_NILAI.items()}}
+    return {**R, "langkah": SM.langkah(R), "putar": SM.putar(R), "nama_nilai": {str(k): v for k, v in SM.NAMA_NILAI.items()}}
 
 
 def materi_demo() -> dict:

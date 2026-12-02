@@ -2121,17 +2121,67 @@ def simulasi_mini(kunci: str) -> None:
     st.markdown(f"**{l_['judul']}**")
     st.code(l_["rumus"], language=None)
     st.markdown(l_["teks"])
-    st.info("👉 " + SM.jelaskan_sel(R, l_["kode"], int(x), int(y)))
-    kol = st.columns(len(l_["panel"]))
-    for k, (key, jenis) in zip(kol, l_["panel"]):
-        k.markdown(SM.grid_html(R, key, jenis, l_["kode"], (int(x), int(y))), unsafe_allow_html=True)
-    tb = l_.get("tabel")
+    spec = SM.putar(R).get(l_["kode"])
+    layar = st.empty()
+
+    def tampil(ks):
+        with layar.container():
+            if ks:
+                st.info("🎞️ " + SM.teks_bingkai(R, l_["kode"], ks))
+            else:
+                st.info("👉 " + SM.jelaskan_sel(R, l_["kode"], int(x), int(y)))
+            kol = st.columns(len(l_["panel"]))
+            for k, (key, jenis) in zip(kol, l_["panel"]):
+                k.markdown(SM.grid_html(R, key, jenis, l_["kode"], (int(x), int(y)), ks), unsafe_allow_html=True)
+            _tabel_sim(R, l_.get("tabel"), ks["o"] if ks else None)
+
+    if spec:
+        N = len(spec["frames"])
+        st.markdown("**🎞️ Simulasi bergerak piksel demi piksel**: tekan ▶ Putar, atau geser bingkai. "
+                    "<span style='color:#e3407c'>Merah muda</span> = piksel yang sedang dihitung, <span style='color:#ff8c1a'>oranye</span> = "
+                    "jendela + / ujung lintasan / kolom yang dijumlah, **?** putih = belum dihitung. Angka hitungan ikut berubah setiap bingkai.",
+                    unsafe_allow_html=True)
+        b1, b2, b3 = st.columns([3, 1, 1])
+        pos = b1.slider(f"Bingkai (0–{N - 1}; {N} = hasil akhir)", 0, N, N, key=f"sim_f_{kunci}_{i}")
+        laju = b2.selectbox("Laju", ["lambat", "sedang", "cepat"], index=1, key=f"sim_laju_{kunci}")
+        main = b3.button("▶ Putar", key=f"sim_play_{kunci}_{i}")
+        if main:
+            import time
+            if N <= 60:
+                tunda, lompat = {"lambat": 1.6, "sedang": 0.85, "cepat": 0.4}[laju], 1
+            else:
+                tunda, lompat = {"lambat": (0.3, 1), "sedang": (0.08, max(1, N // 150)), "cepat": (0.05, max(1, N // 50))}[laju]
+            idx = list(range(0, N, lompat))
+            if idx[-1] != N - 1:
+                idx.append(N - 1)
+            for j in idx:
+                tampil(SM.keadaan(spec, j))
+                time.sleep(tunda)
+        else:
+            tampil(SM.keadaan(spec, pos) if pos < N else None)
+    else:
+        tampil(None)
+    with st.expander("Parameter versi mini vs pipeline 256×256"):
+        st.dataframe(pd.DataFrame(R["param"], columns=["parameter", f"mini {R['M']}×{R['M']}", "pipeline 256×256", "catatan"]).astype(str),
+                     hide_index=True, width="stretch")
+
+
+def _tabel_sim(R: dict, tb, baris=None) -> None:
+    """Tabel pendamping simulasi mini. baris = baris Otsu yang sedang dicoba saat animasi (None = semua)."""
     if tb in ("otsu1", "otsu2"):
         o = R[tb]
         st.caption("Histogram: " + " · ".join(f"n({v}) = {c_}" for v, c_ in o["nilai"].items()) + f" · N = {o['N']}")
         df = pd.DataFrame(o["tabel"]).rename(columns={"n0": "n₀ (≤ t)", "n1": "n₁ (> t)", "w0": "w₀", "w1": "w₁", "mu0": "μ₀", "mu1": "μ₁", "sb2": "σ²_B"})
-        st.dataframe(df, hide_index=True, width="stretch")
-        st.caption(f"σ²_B terbesar di t = {o['t']}. σ²_T = {o['sT2']}, η = {o['eta']}.")
+        if baris is not None:
+            df = df.iloc[:baris + 1]
+            best = df["σ²_B"].idxmax()
+            st.dataframe(df.style.apply(lambda r_: ["background-color: rgba(255,140,26,.35)" if r_.name == baris else
+                                                    ("background-color: rgba(63,211,163,.3)" if r_.name == best else "")] * len(r_), axis=1),
+                         hide_index=True, width="stretch")
+            st.caption(f"Sudah dicoba {baris + 1} dari {len(o['tabel'])} nilai t. Oranye = sedang dicoba, hijau = σ²_B terbesar sejauh ini.")
+        else:
+            st.dataframe(df, hide_index=True, width="stretch")
+            st.caption(f"σ²_B terbesar di t = {o['t']}. σ²_T = {o['sT2']}, η = {o['eta']}.")
     elif tb == "profil":
         x0 = R["kotak"][0]
         st.dataframe(pd.DataFrame({"kolom x": range(R["M"]), "P_x": R["Px"],
@@ -2143,9 +2193,6 @@ def simulasi_mini(kunci: str) -> None:
         st.dataframe(pd.DataFrame({"x": [j + c_["x0"] for j in range(len(c_["G"]))], "G": c_["G"], "run": c_["run"]}).T, width="stretch")
     elif tb in ("komp_E", "komp_S"):
         st.dataframe(pd.DataFrame(R[tb]), hide_index=True, width="stretch")
-    with st.expander("Parameter versi mini vs pipeline 256×256"):
-        st.dataframe(pd.DataFrame(R["param"], columns=["parameter", f"mini {R['M']}×{R['M']}", "pipeline 256×256", "catatan"]).astype(str),
-                     hide_index=True, width="stretch")
 
 
 def materi_masking(c, kunci: str) -> None:

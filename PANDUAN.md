@@ -17,6 +17,7 @@ Kedua pintu masuk berisi penjelasan yang **sama** (satu sumber teks: `materi.py`
 | 🎬 Animasi masking 14 adegan (Data → Otsu 1 → M1 … M8 → Arya) | tab Ridlo, tombol Putar | tab 2 Segmentasi + bab 4b, tombol Putar + buat MP4 |
 | 🖼️ Ilustrasi semua 14 langkah dalam satu layar (+ poster PNG) | tab Ridlo | tab 2 Segmentasi + bab 4b, tombol unduh poster |
 | 🧪 Simulasi hitung tangan: rontgen mini 28×28, 13 langkah, angka di setiap piksel, klik/pilih piksel → hitungannya | tab Ridlo (klik kotak) | tab 2 Segmentasi + bab 4b (isi x, y) |
+| 🎞️ Simulasi bergerak (▶ Putar): Otsu mencoba t satu per satu, profil dijumlah kolom demi kolom, jendela + bergeser piksel demi piksel (erosi/dilasi/closing), kupas tepi berjalan dari 4 sisi, nomor potongan menyebar, air dari tepi mencari lubang; angka hitungan berubah tiap bingkai | tab Ridlo (▶ Putar, geser bingkai, klik piksel = lompat) | tab 2 Segmentasi + bab 4b (▶ Putar, geser bingkai) |
 | Masking lengkap M1–M8 (rumus per komponen + angka + alasan) | tab Ridlo | tab 2 Segmentasi + bab 4b |
 | 🎓 Panduan ujian (tanya-jawab per orang) | tab Panduan Ujian | tab 🎓 Panduan ujian |
 

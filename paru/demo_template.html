@@ -164,6 +164,8 @@ table.sim td { width: 17px; height: 17px; min-width: 17px; padding: 0; text-alig
 table.sim td.pr { width: auto; min-width: 24px; font-size: 7px; color: var(--muted); background: transparent; cursor: default; }
 table.sim td.pr.v { writing-mode: vertical-rl; height: 30px; }
 .simrow { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+.simctl { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
+.simctl input[type=range] { flex: 1 1 160px; }
 .simsel { background: var(--tb-soft); color: var(--ink); border-radius: 8px; padding: 6px 10px; font-family: var(--f-mono); font-size: .8rem; }
 .galeri { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .galeri figure { margin: 0; background: var(--film); border-radius: 10px; padding: 6px; color: var(--film-ink); }
@@ -938,19 +940,45 @@ function simCell(R, jenis, key, x, y) {
       bg = kep.startsWith("udara") || kep === "dibuang" ? "#ff5050" : kep.startsWith("diabaikan") ? "#999" : PAL[(v - 1) % PAL.length]; fg = "#fff"; t = v; }
     else bg = inK ? "#eef1fb" : "#d6d9e6";
   } else if (jenis === "paru") { if (R.isi[y][x]) { bg = "#ffd34d"; t = 1; } else if (R.kanan[y][x]) { bg = "#5050eb"; fg = "#fff"; t = 1; } else if (R.kiri[y][x]) { bg = "#eb8c32"; fg = "#fff"; t = 1; } else { bg = inK ? "#eef1fb" : "#d6d9e6"; fg = "#9aa0b8"; t = 0; } }
+  else if (jenis === "banjir") { if (v) { bg = "#9be7ff"; fg = "#0b4a63"; t = v; } else if (R.dua[y][x]) { bg = "#2f6bf0"; fg = "#fff"; t = 1; } else { bg = inK ? "#eef1fb" : "#d6d9e6"; fg = "#9aa0b8"; } }
   return [bg, fg, t];
 }
-function simGrid(R, key, jenis, kode, sel) {
+/* animasi piksel demi piksel: keadaan satu bingkai (aturan sama dengan simulasi_masking.keadaan) */
+function simKeadaan(P, i) {
+  const fr = P.frames[i], f = fr.f ?? -1, n = fr.n || 0, tunda = {};
+  P.fase.forEach((fa, fi) => {
+    if (fi < f) return;
+    const sisa = new Set(fa.xy.slice(fi === f ? n : 0).map(([x, y]) => x + "," + y));
+    fa.keys.forEach((k) => { tunda[k] = [fa.tunggu, sisa]; });
+  });
+  const s = "s" in fr ? fr.s : (f >= 0 && n ? P.fase[f].xy[n - 1] : null);
+  let jendela = null;
+  if (f >= 0 && P.fase[f].jendela && s) jendela = [P.fase[f].jendela, new Set([[0, 0], [0, -1], [0, 1], [-1, 0], [1, 0]].map(([dx, dy]) => (s[0] + dx) + "," + (s[1] + dy)))];
+  return { tunda, s, jendela, a: fr.a ?? null, ambangK: !!P.ambangK, h: new Set((fr.h || []).map(([x, y]) => x + "," + y)), g: fr.g || null, o: fr.o ?? null, f, t: fr.t || null };
+}
+function simTunggu(R, gaya, jenis, x, y) {
+  const [x0, x1, y0, y1] = R.kotak, inK = x >= x0 && x <= x1 && y >= y0 && y <= y1;
+  if (gaya === "biru") return ["#2f6bf0", "#fff", jenis === "waktu" ? "·" : 1];
+  if (gaya === "kosong") return [inK ? "#eef1fb" : "#d6d9e6", "#9aa0b8", ""];
+  return ["#ffffff", "#c0c4d6", "?"];
+}
+function simGrid(R, key, jenis, kode, sel, ks) {
   const M = R.M, [x0, x1, y0, y1] = R.kotak, pakaiK = !["Citra", "Otsu 1", "M1"].includes(kode), garis = ["M7", "M8"].includes(kode);
+  if (ks) sel = ks.s;
+  const tunda = ks ? ks.tunda[key] : null, jendela = ks && ks.jendela && ks.jendela[0] === key ? ks.jendela[1] : null, a = ks && jenis === "nilai" ? ks.a : null;
   let h = `<table class="sim"><tbody>`;
   for (let y = 0; y < M; y++) {
     h += "<tr>";
     for (let x = 0; x < M; x++) {
-      const [bg, fg, t] = simCell(R, jenis, key, x, y);
+      const xy = x + "," + y;
+      let [bg, fg, t] = tunda && tunda[1].has(xy) ? simTunggu(R, tunda[0], jenis, x, y) : simCell(R, jenis, key, x, y);
+      if (a !== null) { if (ks.ambangK && !(x >= x0 && x <= x1 && y >= y0 && y <= y1)) { bg = "#d6d9e6"; fg = "#9aa0b8"; } else if (R.I[y][x] <= a) { bg = "#2f6bf0"; fg = "#fff"; } }
       const bd = [];
       if (pakaiK) { if (y === y0 && x >= x0 && x <= x1) bd.push("border-top:2px solid #d9a400"); if (y === y1 && x >= x0 && x <= x1) bd.push("border-bottom:2px solid #d9a400"); if (x === x0 && y >= y0 && y <= y1) bd.push("border-left:2px solid #d9a400"); if (x === x1 && y >= y0 && y <= y1) bd.push("border-right:2px solid #d9a400"); }
       if (garis && x === R.mid) bd.push("box-shadow:inset 2px 0 0 #12a07a");
       if (sel && sel[0] === x && sel[1] === y) bd.push("outline:2px solid #e3407c;outline-offset:-2px");
+      else if ((jendela && jendela.has(xy)) || (ks && ks.h.has(xy))) bd.push("outline:2px solid #ff8c1a;outline-offset:-2px");
+      else if (ks && ks.g && (ks.g[0] === "x" ? x : y) === ks.g[1]) bd.push("outline:1px solid #ff8c1a;outline-offset:-1px");
       h += `<td data-x="${x}" data-y="${y}" style="background:${bg};color:${fg};${bd.join(";")}">${t}</td>`;
     }
     if (jenis === "profil") h += `<td class="pr">${fmt(R.Py[y], 2)}</td>`;
@@ -959,12 +987,12 @@ function simGrid(R, key, jenis, kode, sel) {
   if (jenis === "profil") h += `<tr>${R.Px.map((v) => `<td class="pr v">${fmt(v, 2)}</td>`).join("")}<td class="pr">P</td></tr>`;
   return h + "</tbody></table>";
 }
-function simTabel(R, k) {
+function simTabel(R, k, baris) {
   const tb = (head, rows) => `<div class="scroll"><table><tr>${head.map((x) => `<th>${x}</th>`).join("")}</tr>${rows.join("")}</table></div>`;
   if (k === "otsu1" || k === "otsu2") {
-    const o = R[k], best = Math.max(...o.tabel.map((r) => r.sb2));
+    const o = R[k], anim = baris !== null && baris !== undefined, best = Math.max(...o.tabel.slice(0, anim ? baris + 1 : undefined).map((r) => r.sb2));
     return `<p class="small">Histogram${k === "otsu2" ? " (hanya di dalam K)" : ""}: ${Object.entries(o.nilai).map(([v, c]) => `n(${v}) = ${c}`).join(" · ")} · N = ${o.N}</p>` +
-      tb(["t", "n₀ (≤ t)", "n₁ (> t)", "w₀", "w₁", "μ₀", "μ₁", "σ²_B"], o.tabel.map((r) => `<tr${r.sb2 === best ? ' style="font-weight:700;background:var(--normal-soft)"' : ""}><td>${r.t}</td><td>${r.n0}</td><td>${r.n1}</td><td>${fmt(r.w0, 4)}</td><td>${fmt(r.w1, 4)}</td><td>${fmt(r.mu0, 2)}</td><td>${fmt(r.mu1, 2)}</td><td>${fmt(r.sb2, 1)}${r.sb2 === best ? " ← maks" : ""}</td></tr>`)) +
+      tb(["t", "n₀ (≤ t)", "n₁ (> t)", "w₀", "w₁", "μ₀", "μ₁", "σ²_B"], o.tabel.map((r, j) => anim && j > baris ? `<tr style="opacity:.25"><td>${r.t}</td><td colspan="7">belum dicoba</td></tr>` : `<tr style="${j === baris ? "outline:2px solid #ff8c1a;outline-offset:-2px;" : ""}${r.sb2 === best ? "font-weight:700;background:var(--normal-soft)" : ""}"><td>${r.t}</td><td>${r.n0}</td><td>${r.n1}</td><td>${fmt(r.w0, 4)}</td><td>${fmt(r.w1, 4)}</td><td>${fmt(r.mu0, 2)}</td><td>${fmt(r.mu1, 2)}</td><td>${fmt(r.sb2, 1)}${r.sb2 === best ? " ← maks" : ""}</td></tr>`)) +
       `<p class="small muted">σ²_T = ${fmt(o.sT2, 1)}, η = σ²_B/σ²_T = ${fmt(o.eta, 3)}</p>`;
   }
   if (k === "profil") return tb(["kolom x", ...R.Px.map((_, i) => i)], [`<tr><td>P_x</td>${R.Px.map((v) => `<td${v > D.config.PROFILE_THRESHOLD ? ' style="font-weight:700"' : ""}>${fmt(v, 2)}</td>`).join("")}</tr>`, `<tr><td>Ī(x)</td>${R.Px.map((_, i) => `<td>${i >= R.kotak[0] && i <= R.kotak[1] ? fmt(R.Ibar[i - R.kotak[0]], 0) : ""}</td>`).join("")}</tr>`]);
@@ -973,7 +1001,7 @@ function simTabel(R, k) {
   if (k === "komp_S") return tb(["potongan", "luas", "x̄", "ȳ", "sisi", "keputusan", "alasan"], R.komp_S.map((r) => `<tr><td>${r.id}</td><td>${r.luas}</td><td>${fmt(r.cx, 1)}</td><td>${fmt(r.cy, 1)}</td><td class="l">${r.sisi}</td><td class="l"><span class="pill ${r.keputusan === "DIPILIH" ? "ok" : "bad"}">${r.keputusan}</span></td><td class="l">${esc(r.alasan)}</td></tr>`));
   return "";
 }
-function simSel(R, kode, x, y) {
+function simSel(R, kode, x, y, fase = -1) {
   const g = (k) => R[k][y][x], [x0, x1, y0, y1] = R.kotak, K = (x >= x0 && x <= x1 && y >= y0 && y <= y1) ? 1 : 0, v = g("I"), t1 = R.otsu1.t, t2 = R.otsu2.t, tau = D.config.PROFILE_THRESHOLD;
   const tet = (grid, luar) => [[0, 0], [0, -1], [0, 1], [-1, 0], [1, 0]].map(([dx, dy]) => { const xx = x + dx, yy = y + dy; return (xx >= 0 && xx < R.M && yy >= 0 && yy < R.M) ? +grid(xx, yy) : luar; });
   const h = `piksel (x=${x}, y=${y}): `, L = (a) => `[${a.join(", ")}]`;
@@ -985,32 +1013,78 @@ function simSel(R, kode, x, y) {
   if (kode === "M5a") { const t = tet((a, b) => R.D[b][a], 1); return h + `D di + (tengah, atas, bawah, kiri, kanan) = ${L(t)} → E = min = ${Math.min(...t)}` + (g("T") ? "; piksel ini di cincin T" : ""); }
   if (kode === "M5b") { const k = g("labE"); if (!k) return h + "bukan bagian E (0)"; const r = R.komp_E.find((q) => q.id === k); return h + `potongan ${k}: luas ${r.luas}, kontak T ${r.kontak}, batas √${r.luas} = ${r.batas} → ${r.keputusan}`; }
   if (kode === "M5c") { const kand = new Set(R.komp_E.filter((q) => q.keputusan === "kandidat paru").map((q) => q.id)); const t = tet((a, b) => kand.has(R.labE[b][a]) ? 1 : 0, 0); return h + `kandidat di + = ${L(t)} → dilasi = max = ${Math.max(...t)}; D = ${g("D")} → A = ${g("A")}`; }
-  if (kode === "M6") { const ta = tet((a, b) => R.A[b][a], 0), td = tet((a, b) => R.dil[b][a], 1); return h + `A di + = ${L(ta)} → dilasi = ${Math.max(...ta)}; dilasi di + = ${L(td)} → erosi = ${Math.min(...td)}; ∧ K → S = ${g("S")}`; }
+  if (kode === "M6") { const ta = tet((a, b) => R.A[b][a], 0), td = tet((a, b) => R.dil[b][a], 1);
+    if (fase === 0) return h + `dilasi: A di + (tengah, atas, bawah, kiri, kanan) = ${L(ta)} → max = ${Math.max(...ta)}`;
+    if (fase === 1) return h + `erosi: dilasi di + (tengah, atas, bawah, kiri, kanan) = ${L(td)} → min = ${Math.min(...td)}; K = ${K} → S = ${g("S")}`;
+    return h +`A di + = ${L(ta)} → dilasi = ${Math.max(...ta)}; dilasi di + = ${L(td)} → erosi = ${Math.min(...td)}; ∧ K → S = ${g("S")}`; }
   if (kode === "M7") { const k = g("labS"); if (!k) return h + "bukan bagian S (0)"; const r = R.komp_S.find((q) => q.id === k); return h + `potongan ${k}: luas ${r.luas}, pusat (x̄=${r.cx}, ȳ=${r.cy}), ${r.sisi} → ${r.keputusan} (${r.alasan})`; }
-  if (kode === "M8") return g("isi") ? h + "0 terkurung penuh oleh paru (lubang bercak TB) → diisi jadi 1" : h + `paru = ${g("paru")}`;
+  if (kode === "M8") return g("isi") ? h + "0 yang tidak terjangkau air dari tepi citra = terkurung penuh oleh paru (lubang bercak TB) → diisi jadi 1" : g("banjir") ? h + `0 yang terjangkau air dari tepi citra di lapisan ${g("banjir")} → bukan lubang, tetap 0` : h + `paru = ${g("paru")}`;
   return h;
 }
 function simCard() {
   const R = D.simulasi; if (!R) return "";
   return `<div class="card" id="simCard"><h3>🧪 Simulasi hitung tangan: rontgen mini ${R.M}×${R.M}, langkah demi langkah</h3>
-    <p class="small">Rontgen buatan kecil supaya <b>setiap piksel bisa dihitung tangan</b>. Rumus dan fungsi sama dengan pipeline (Otsu dari <code>otsu()</code>, erosi/dilasi OpenCV, komponen 8 tetangga, isi lubang SciPy); beberapa ukuran diperkecil sebanding (tabel parameter). Pilih langkah, lalu <b>klik kotak mana saja</b> untuk melihat hitungannya.</p>
+    <p class="small">Rontgen buatan kecil supaya <b>setiap piksel bisa dihitung tangan</b>. Rumus dan fungsi sama dengan pipeline (Otsu dari <code>otsu()</code>, erosi/dilasi OpenCV, komponen 8 tetangga, isi lubang SciPy); beberapa ukuran diperkecil sebanding (tabel parameter). Pilih langkah, lalu <b>klik kotak mana saja</b> untuk melihat hitungannya. Tekan <b>▶ Putar</b> untuk melihat langkah itu <b>bergerak piksel demi piksel</b>: Otsu mencoba t satu per satu, profil dijumlah kolom demi kolom, setiap piksel dibandingkan dengan t, kupas tepi berjalan dari 4 sisi, jendela + bergeser untuk erosi/dilasi/closing, nomor potongan menyebar, dan air dari tepi mencari lubang. Angka hitungan ikut berubah setiap bingkai.</p>
     <div class="steps" id="simSteps">${R.langkah.map((l, i) => `<button type="button" data-sim="${i}">${esc(l.kode)}</button>`).join("")}</div>
     <div id="simBody"></div>
     <details><summary>Parameter versi mini vs pipeline 256×256</summary><div class="scroll"><table><tr><th class="l">Parameter</th><th>Mini ${R.M}×${R.M}</th><th>Pipeline 256×256</th><th class="l">Catatan</th></tr>${R.param.map((p) => `<tr><td class="l">${esc(p[0])}</td><td>${esc(p[1])}</td><td>${esc(p[2])}</td><td class="l small">${esc(p[3])}</td></tr>`).join("")}</table></div></details></div>`;
 }
 function wireSim() {
   const R = D.simulasi; if (!R || !$("#simCard")) return;
-  state.sim ||= { i: 0, sel: [19, 12] };
-  const draw = () => {
-    const l = R.langkah[state.sim.i], [sx, sy] = state.sim.sel;
-    $("#simBody").innerHTML = `<h3 style="margin:0">${esc(l.judul)}</h3><div class="math">${esc(l.rumus)}</div><p class="small" style="margin:0">${esc(l.teks)}</p>
-      <div class="simsel">👉 ${esc(simSel(R, l.kode, sx, sy))}</div>
-      <div class="simrow">${l.panel.map(([k, j]) => `<div><div class="small muted">${({ I: "I (kecerahan)", m1: "m₁ tubuh", G: "G gelap", waktu: "langkah kupas (merah) · G sisa (biru)", D: "D sesudah kupas", E: "E sesudah erosi (kuning = cincin T)", labE: "nomor potongan E", A: "A", dil: "A ⊕ B₁ (dilasi)", S: "S sesudah closing", labS: "nomor potongan S", dua: "2 potongan terpilih", paru: "paru: kanan biru, kiri jingga, kuning = lubang diisi" })[k] || k}</div><div class="scroll">${simGrid(R, k, j, l.kode, state.sim.sel)}</div></div>`).join("")}</div>
-      ${l.tabel ? simTabel(R, l.tabel) : ""}`;
-    $("#simSteps").querySelectorAll("button").forEach((b) => b.classList.toggle("on", +b.dataset.sim === state.sim.i));
-    $("#simBody").querySelectorAll("td[data-x]").forEach((td) => td.onclick = () => { state.sim.sel = [+td.dataset.x, +td.dataset.y]; draw(); });
+  state.sim ||= { i: 0, sel: [19, 12], f: null, laju: "sedang" };
+  const JUDUL = { I: "I (kecerahan)", m1: "m₁ tubuh", G: "G gelap", waktu: "langkah kupas (merah) · G sisa (biru)", D: "D sesudah kupas", E: "E sesudah erosi (kuning = cincin T)", labE: "nomor potongan E", A: "A", dil: "A ⊕ B₁ (dilasi)", S: "S sesudah closing", labS: "nomor potongan S", dua: "2 potongan terpilih", paru: "paru: kanan biru, kiri jingga, kuning = lubang diisi", banjir: "air dari tepi citra (angka = lapisan)" };
+  const LEG = "Saat diputar: <b style='color:#e3407c'>merah muda</b> = piksel yang sedang dihitung, <b style='color:#ff8c1a'>oranye</b> = jendela + / ujung lintasan / kolom yang dijumlah, <b>?</b> putih = belum dihitung.";
+  if (window.__simTimer) clearTimeout(window.__simTimer);
+  const P = () => (R.putar || {})[R.langkah[state.sim.i].kode];
+  const stop = () => { if (window.__simTimer) clearTimeout(window.__simTimer); window.__simTimer = null; const b = $("#simPlay"); if (b) b.textContent = "▶ Putar"; };
+  const tempo = (N) => N <= 60 ? { lambat: [1600, 1], sedang: [850, 1], cepat: [380, 1] }[state.sim.laju] : { lambat: [300, 1], sedang: [70, 1], cepat: [40, 4] }[state.sim.laju];
+  const isi = () => {
+    const l = R.langkah[state.sim.i], p = P(), ks = p && state.sim.f !== null ? simKeadaan(p, state.sim.f) : null;
+    const teks = ks ? (ks.t || simSel(R, l.kode, ks.s[0], ks.s[1], l.kode === "M6" ? ks.f : -1)) : simSel(R, l.kode, state.sim.sel[0], state.sim.sel[1]);
+    $("#simIsi").innerHTML = `<div class="simsel">${ks ? "🎞️" : "👉"} ${esc(teks)}</div>
+      <div class="simrow">${l.panel.map(([k, j]) => `<div><div class="small muted">${JUDUL[k] || k}</div><div class="scroll">${simGrid(R, k, j, l.kode, state.sim.sel, ks)}</div></div>`).join("")}</div>
+      ${l.tabel ? simTabel(R, l.tabel, ks ? ks.o : null) : ""}`;
+    if (p) { const N = p.frames.length, pos = state.sim.f === null ? N : state.sim.f; $("#simPos").value = pos; $("#simLbl").textContent = state.sim.f === null ? `hasil akhir (${N} bingkai)` : `bingkai ${pos + 1} / ${N}`; }
+    $("#simIsi").querySelectorAll("td[data-x]").forEach((td) => td.onclick = () => {
+      const x = +td.dataset.x, y = +td.dataset.y, q = P(); stop();
+      let j = -1;
+      if (q && state.sim.f !== null) j = q.frames.findIndex((fr) => !("s" in fr) && fr.f >= 0 && fr.n && q.fase[fr.f].xy[fr.n - 1][0] === x && q.fase[fr.f].xy[fr.n - 1][1] === y);
+      if (j >= 0) state.sim.f = j; else { state.sim.sel = [x, y]; state.sim.f = null; }
+      isi();
+    });
   };
-  $("#simSteps").querySelectorAll("button").forEach((b) => b.onclick = () => { state.sim.i = +b.dataset.sim; draw(); });
+  const draw = () => {
+    stop();
+    const l = R.langkah[state.sim.i], p = P();
+    $("#simBody").innerHTML = `<h3 style="margin:0">${esc(l.judul)}</h3><div class="math">${esc(l.rumus)}</div><p class="small" style="margin:0">${esc(l.teks)}</p>
+      ${p ? `<div class="simctl"><button type="button" id="simPlay">▶ Putar</button><button type="button" id="simPrev" title="mundur 1 bingkai">◀</button><button type="button" id="simNext" title="maju 1 bingkai">▶|</button><button type="button" id="simEnd">⏭ Hasil akhir</button>
+        <select id="simLaju">${["lambat", "sedang", "cepat"].map((v) => `<option${v === state.sim.laju ? " selected" : ""}>${v}</option>`).join("")}</select>
+        <input type="range" id="simPos" min="0" max="${p.frames.length}" value="${p.frames.length}"><span class="small muted" id="simLbl"></span></div>
+        <p class="small muted" style="margin:0">${LEG} Saat diputar, klik piksel untuk melompat ke saat piksel itu dihitung.</p>` : ""}
+      <div id="simIsi"></div>`;
+    $("#simSteps").querySelectorAll("button").forEach((b) => b.classList.toggle("on", +b.dataset.sim === state.sim.i));
+    if (p) {
+      const N = p.frames.length;
+      const maju = () => {
+        const [ms, lompat] = tempo(N);
+        if (state.sim.f === null || state.sim.f >= N - 1) { stop(); return; }
+        state.sim.f = Math.min(N - 1, state.sim.f + lompat); isi();
+        if (state.sim.f >= N - 1) stop(); else window.__simTimer = setTimeout(maju, ms);
+      };
+      $("#simPlay").onclick = () => {
+        if (window.__simTimer) { stop(); return; }
+        if (state.sim.f === null || state.sim.f >= N - 1) state.sim.f = 0;
+        $("#simPlay").textContent = "⏸ Jeda"; isi(); window.__simTimer = setTimeout(maju, tempo(N)[0]);
+      };
+      $("#simPrev").onclick = () => { stop(); state.sim.f = state.sim.f === null ? N - 1 : Math.max(0, state.sim.f - 1); isi(); };
+      $("#simNext").onclick = () => { stop(); state.sim.f = state.sim.f === null ? 0 : (state.sim.f >= N - 1 ? null : state.sim.f + 1); isi(); };
+      $("#simEnd").onclick = () => { stop(); state.sim.f = null; isi(); };
+      $("#simLaju").onchange = (e) => { state.sim.laju = e.target.value; };
+      $("#simPos").oninput = (e) => { stop(); const v = +e.target.value; state.sim.f = v >= N ? null : v; isi(); };
+    }
+    isi();
+  };
+  $("#simSteps").querySelectorAll("button").forEach((b) => b.onclick = () => { state.sim.i = +b.dataset.sim; state.sim.f = null; draw(); });
   draw();
 }
 function galeriCard(s) {
