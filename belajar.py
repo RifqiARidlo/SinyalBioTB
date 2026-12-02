@@ -2112,6 +2112,8 @@ def simulasi_mini(kunci: str) -> None:
     st.markdown(f"#### 🧪 Simulasi hitung tangan: rontgen mini {R['M']}×{R['M']}, langkah demi langkah")
     st.caption("Rontgen buatan kecil supaya setiap piksel bisa dihitung tangan. Rumus dan fungsi sama dengan pipeline; beberapa ukuran "
                "diperkecil sebanding (lihat tabel parameter). Pilih langkah, lalu pilih piksel (x, y) untuk melihat hitungannya.")
+    from materi import KENAPA_TAHAP
+    st.success(f"🎯 **Kenapa tahap ini dilakukan?** {KENAPA_TAHAP['ridlo']['tahap']}")
     kode = [l_["kode"] for l_ in L]
     i = st.select_slider("Langkah simulasi", options=list(range(len(L))), value=0, format_func=lambda k: kode[k], key=f"sim_i_{kunci}")
     a1, a2 = st.columns(2)
@@ -2119,6 +2121,8 @@ def simulasi_mini(kunci: str) -> None:
     y = a2.number_input("piksel y (baris)", 0, R["M"] - 1, 12, key=f"sim_y_{kunci}")
     l_ = L[i]
     st.markdown(f"**{l_['judul']}**")
+    st.success(f"🎯 **Kenapa langkah ini?** {l_['kenapa']}")
+    st.info(f"📥 **Data yang dihitung:** {l_['data']}")
     st.code(l_["rumus"], language=None)
     st.markdown(l_["teks"])
     spec = SM.putar(R).get(l_["kode"])
@@ -2255,6 +2259,34 @@ def materi_tahap(k: str, hasil_dir: Path) -> None:
     _bingkai(_html_pemutar(data, "pasang"), TINGGI_PEMUTAR[k])
     with st.expander(f"🖼️ Ilustrasi semua langkah sekaligus ({nm}, hasil akhir tiap langkah)"):
         _bingkai(_html_pemutar(data, "galeri"), 900)
+    video_tahap(k, data, hasil_dir)
+
+
+def video_tahap(k: str, data_json: str, hasil_dir: Path) -> None:
+    """Video simulasi tahap ini (isi sama dengan pemutar): siap pakai dari menu 6, atau dibuat di sini."""
+    import json
+    import video_tahap as VT
+    nm = NAMA_TAHAP[k]
+    jadi = Path(hasil_dir) / "video" / f"simulasi_{k}.mp4"
+    with st.expander(f"🎬 Video simulasi {nm} (kenapa setiap langkah + data yang dihitung + animasi, ±2–3 menit)"):
+        if jadi.exists():
+            st.video(str(jadi))
+            st.caption(f"File: `{jadi}` (dibuat menu 6 / `alat\\buat_video_tahap.py`).")
+        else:
+            st.caption("Belum ada file video. Buat lewat MULAI.bat menu 6, atau tekan tombol di bawah.")
+        if st.button(f"🎬 Buat video MP4 {nm}", key=f"vt_mp4_{k}"):
+            with st.spinner("Membuat video… (sekitar 10–20 detik)"):
+                import animasi_masking as AM
+                isi, jenis = AM.mp4_bytes(VT.bingkai_semua(k, json.loads(data_json)))
+            if isi is None:
+                st.error("Video tidak bisa dibuat di komputer ini.")
+            else:
+                if jenis == "h264":
+                    st.video(isi, format="video/mp4")
+                else:
+                    st.info("ffmpeg tidak ditemukan, jadi video memakai codec mp4v: tidak bisa diputar di browser, tetapi bisa di VLC, "
+                            "Windows Media Player, dan PowerPoint. Untuk H.264: pip install imageio-ffmpeg.")
+                st.download_button("⬇ Unduh MP4", isi, file_name=f"simulasi_{k}.mp4", mime="video/mp4", key=f"vt_dl_{k}")
 
 
 def _bingkai(html: str, tinggi: int) -> None:

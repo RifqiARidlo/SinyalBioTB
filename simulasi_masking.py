@@ -207,7 +207,7 @@ def langkah(R: dict) -> list[dict]:
     o1, o2 = R["otsu1"], R["otsu2"]
     n = lambda k: int(np.sum(R[k]))  # noqa: E731
     uE = [r for r in R["komp_E"] if r["keputusan"].startswith("udara")]
-    return [
+    L = [
         {"kode": "Citra", "judul": f"Rontgen mini {M}×{M} = {M * M} piksel",
          "rumus": "I(x, y) ∈ {0, …, 255}",
          "teks": "Setiap kotak = 1 piksel, angkanya = kecerahan. " + "; ".join(f"{v} = {t}" for v, t in NAMA_NILAI.items()) + ". "
@@ -276,6 +276,10 @@ def langkah(R: dict) -> list[dict]:
                  f"Paru = {n('paru')} px = {R['luas']:.1%} citra → QC {'lolos' if R['qc'] else 'gagal'}.",
          "panel": [["dua", "biner"], ["banjir", "banjir"], ["paru", "paru"]]},
     ]
+    from materi import KENAPA_TAHAP   # kenapa langkah ini + data yang dihitung (teks bersama demo, aplikasi, video)
+    for l_ in L:
+        l_["kenapa"], l_["data"] = KENAPA_TAHAP["ridlo"]["langkah"][l_["kode"]]
+    return L
 
 
 def _tetangga(g: np.ndarray, x: int, y: int, luar: int) -> list[int]:

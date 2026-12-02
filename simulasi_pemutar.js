@@ -2,7 +2,7 @@
    aplikasi Streamlit (belajar.simulasi_tahap lewat components.html), jadi tampilan dan animasinya sama persis.
    Data dari simulasi_tahap.py:
      tahap   = {judul, pengantar, param: [[nama, mini, pipeline, catatan]], langkah: [...]}
-     langkah = {kode, judul, rumus, teks, panel: [...], frames: [{t, p: {id: keadaan}}]}
+     langkah = {kode, judul, kenapa, data, rumus, teks, panel: [...], frames: [{t, p: {id: keadaan}}]}   (tahap juga punya 'kenapa')
    Panel:
      grid   {nilai 2D, warna: abu|rgb|biner|panas|ambang|polos, rgb, rentang, divergen, ambang, desimal, teks:false,
              kotak [x0,x1,y0,y1], redup 2D, baris/kolom label, ukuran px, urut [[x,y]], tunggu: belum|kosong|redup,
@@ -33,7 +33,9 @@ table.sp-t th{color:var(--sp-muted);font-weight:600}table.sp-t tr.hl td{backgrou
 .sp-pill{display:inline-block;border-radius:999px;padding:0 8px;color:#fff;font-size:.78rem}
 .sp svg text{fill:var(--sp-muted);font-size:10px;font-family:var(--sp-mono)}
 .sp-gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}.sp-gal figure{margin:0;border:1px solid var(--sp-line);border-radius:10px;padding:8px;overflow:hidden}
-.sp-gal figcaption{font-size:.8rem;margin-top:4px}`;
+.sp-gal figcaption{font-size:.8rem;margin-top:4px}
+.sp-why{background:rgba(63,211,163,.12);border-left:3px solid #3fd3a3;border-radius:8px;padding:6px 10px;font-size:.88rem}.sp-why b{color:#3fd3a3}
+.sp-data{background:rgba(125,143,255,.12);border-left:3px solid #7d8fff;border-radius:8px;padding:6px 10px;font-size:.88rem}.sp-data b{color:#9fb0ff}`;
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const TB = "#e3407c", NO = "#2f6bf0", OR = "#ff8c1a", PINK = "#e3407c", EMAS = "#d9a400";
   function css() { if (document.getElementById("sp-css")) return; const s = document.createElement("style"); s.id = "sp-css"; s.textContent = CSS; document.head.appendChild(s); }
@@ -181,6 +183,7 @@ table.sp-t th{color:var(--sp-muted);font-weight:600}table.sp-t tr.hl td{backgrou
     S.timer = null;
     if (S.i >= data.langkah.length) { S.i = 0; S.f = null; }
     el.innerHTML = `<div class="sp">
+      ${data.kenapa ? `<div class="sp-why"><b>🎯 Kenapa tahap ini dilakukan?</b> ${esc(data.kenapa)}</div>` : ""}
       ${data.pengantar ? `<p class="sp-s">${esc(data.pengantar)}</p>` : ""}
       <div class="sp-steps">${data.langkah.map((l, i) => `<button type="button" data-i="${i}">${i + 1}. ${esc(l.kode)}</button>`).join("")}</div>
       <div class="sp-body"></div>
@@ -202,7 +205,8 @@ table.sp-t th{color:var(--sp-muted);font-weight:600}table.sp-t tr.hl td{backgrou
     const draw = () => {
       stop();
       const l = data.langkah[S.i], N = l.frames.length;
-      body.innerHTML = `<h4 style="margin:4px 0 0">${esc(l.judul)}</h4><div class="sp-rumus">${esc(l.rumus)}</div><p class="sp-s">${esc(l.teks)}</p>
+      body.innerHTML = `<h4 style="margin:4px 0 0">${esc(l.judul)}</h4>${l.kenapa ? `<div class="sp-why"><b>🎯 Kenapa langkah ini?</b> ${esc(l.kenapa)}</div>` : ""}
+        ${l.data ? `<div class="sp-data"><b>📥 Data yang dihitung:</b> ${esc(l.data)}</div>` : ""}<div class="sp-rumus">${esc(l.rumus)}</div><p class="sp-s">${esc(l.teks)}</p>
         ${N ? `<div class="sp-ctl"><button type="button" class="sp-play">▶ Putar</button><button type="button" class="sp-prev" title="mundur 1 bingkai">◀</button><button type="button" class="sp-next" title="maju 1 bingkai">▶|</button><button type="button" class="sp-end">⏭ Hasil akhir</button>
           <select class="sp-laju">${["lambat", "sedang", "cepat"].map((v) => `<option${v === S.laju ? " selected" : ""}>${v}</option>`).join("")}</select>
           <input type="range" class="sp-pos" min="0" max="${N}" value="${N}"><span class="sp-s sp-m sp-lbl"></span></div>

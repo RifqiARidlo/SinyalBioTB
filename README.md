@@ -22,13 +22,14 @@ Hasil di data uji (806 citra, tidak dipakai melatih): AUC 0,950, akurasi 88,5%, 
    - menu 1: TBChestXray demo, HTML statis semua tahap (`hasil/demo_paru.html`)
    - menu 2: TBChestXray aplikasi, Streamlit interaktif (`app_uji.py`) di http://localhost:8501
    - menu 3: jalankan pipeline penuh (butuh dataset)
-   - menu 6: video animasi masking M1–M8 (`hasil/video/*.mp4`) untuk presentasi
+   - menu 6: video animasi masking M1–M8 (Ridlo) dan video simulasi Mia, Afif, Arya, Wuli, Bryan (`hasil/video/*.mp4`) untuk presentasi
 
 Demo dan aplikasi berisi penjelasan yang sama (teks di `materi.py`): dasar & rumus baku di setiap tab, data apa yang dipakai
 Otsu dan masking, kamus simbol, animasi masking 14 adegan, ilustrasi semua langkah (poster PNG), simulasi hitung tangan
 rontgen mini 28×28 per piksel (bisa diputar bergerak piksel demi piksel), masking lengkap M1–M8, dan panduan ujian.
 Tahap Mia, Afif, Arya, Wuli, dan Bryan juga punya alur data, kamus simbol, simulasi hitung tangan bergerak dengan data mini,
-dan ilustrasi semua langkah. Di aplikasi, gambar bisa diklik untuk memilih titik piksel yang diperiksa (sama seperti demo).
+dan ilustrasi semua langkah, serta video per orang. Setiap tahap dan langkah menjelaskan kenapa dilakukan dan data apa yang dihitung.
+Di aplikasi, gambar bisa diklik untuk memilih titik piksel yang diperiksa (sama seperti demo).
 
 Dataset: [TB Chest Radiography Database](https://www.kaggle.com/datasets/tawsifurrahman/tuberculosis-tb-chest-xray-dataset), ekstrak ke folder `TB_Chest_Radiography_Database/`. Folder `hasil/` sudah berisi model dan demo, jadi aplikasi bisa dicoba tanpa dataset (unggah rontgen sendiri).
 

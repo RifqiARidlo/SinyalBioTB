@@ -29,7 +29,7 @@ echo                             ada tab Belajar mendalam. Perlu server lokal (l
 echo   3. Jalankan pipeline penuh dengan dataset asli (sekitar 1-3 menit)
 echo   4. Uji instalasi dengan data sintetis (sekitar 30 detik)
 echo   5. Bungkus folder ini menjadi ZIP untuk dibagikan
-echo   6. Buat video + poster ilustrasi masking M1-M8 (MP4 + PNG, 2 contoh demo)
+echo   6. Buat video + poster: masking M1-M8 (Ridlo) dan simulasi Mia, Afif, Arya, Wuli, Bryan
 echo   0. Keluar
 echo.
 set "PILIH="
@@ -81,6 +81,8 @@ goto :menu
 echo.
 echo Membuat video di hasil\video\ ^(sekitar 20 detik per contoh^)...
 ".venv\Scripts\python.exe" alat\buat_video_masking.py
+echo Membuat video simulasi Mia, Afif, Arya, Wuli, Bryan ^(sekitar 1 menit^)...
+".venv\Scripts\python.exe" alat\buat_video_tahap.py
 if exist "hasil\video" start "" "hasil\video"
 pause
 goto :menu

@@ -22,10 +22,13 @@ Kedua pintu masuk berisi penjelasan yang **sama** (satu sumber teks: `materi.py`
 | 🔎 Data apa yang dipakai + 📖 kamus simbol untuk **Mia, Afif, Arya, Wuli, Bryan** (alur langkah: data masuk → yang dihitung → keluaran; 12–13 simbol per orang) | tab tiap orang | tab 1 Afif, 3 Arya, 4 Wuli, 5 Bryan, Kelas & kondisi paru (Mia) |
 | 🎞️ Simulasi hitung tangan bergerak per orang (data mini, ▶ Putar, geser bingkai, klik kotak = lompat): **Mia** 20 citra mini 8×8 → DCT, bit sidik, Hamming, pasangan identik/mirip, grup, split 80/20 · **Afif** RGB 32×32 → grayscale, resize 2×2, histogram + clip + CDF CLAHE, Gaussian → dan ↓ · **Arya** μ σ toraks, z-score, median, std, GLCM 4 arah, homogenitas, kasar lokal, 12 fitur · **Wuli** 12 citra, standardisasi, gradient descent garis keputusan + loss, sigmoid, threshold · **Bryan** 12 citra uji, confusion matrix, metrik, ROC, AUC pasangan, bootstrap, AUC per sumber | tab tiap orang | tab yang sama (pemutar yang sama persis) |
 | 🖼️ Ilustrasi semua langkah sekaligus (hasil akhir tiap langkah) untuk Mia, Afif, Arya, Wuli, Bryan | tab tiap orang | tab yang sama (expander) |
+| 🎯 Kenapa tahap ini dilakukan + kenapa setiap langkah + 📥 data yang dihitung (masuk → hitung → keluar), untuk keenam orang termasuk Ridlo | di setiap simulasi | di setiap simulasi |
+| 🎬 Video simulasi per orang (Mia, Afif, Arya, Wuli, Bryan; ±2–3 menit: kartu 'kenapa tahap ini', lalu tiap langkah dengan kenapa, data, rumus, animasi) + poster semua langkah | tab tiap orang (video dari `hasil\video\`) | tab yang sama: putar file atau tombol "Buat video MP4" |
 | 🖱️ Klik gambar = pilih titik piksel yang diperiksa | tab Pipeline (klik gambar) | semua gambar bertanda kotak merah muda di tab 0–5: klik → slider x, y ikut pindah |
 | 🎓 Panduan ujian (tanya-jawab per orang) | tab Panduan Ujian | tab 🎓 Panduan ujian |
 
-**Video + poster**: menu 6 membuat `hasil\video\masking_<nama>.mp4` (±70 detik, 14 adegan) dan `ilustrasi_masking_<nama>.png` (semua langkah dalam 1 gambar) untuk 2 contoh demo; bisa diputar di PowerPoint,
+**Video + poster**: menu 6 membuat `hasil\video\masking_<nama>.mp4` (±70 detik, 14 adegan) dan `ilustrasi_masking_<nama>.png` (semua langkah dalam 1 gambar) untuk 2 contoh demo; bisa diputar di PowerPoint.
+Menu 6 juga membuat `hasil\video\simulasi_<mia|afif|arya|wuli|bryan>.mp4` dan `ilustrasi_simulasi_<...>.png` (`python alat\buat_video_tahap.py`, bisa `--tahap afif`). Semua video bisa diputar di PowerPoint,
 browser, dan HP. Rontgen lain: `python alat\buat_video_masking.py --file <png>` atau tombol "Buat video MP4" di aplikasi.
 Video H.264 butuh ffmpeg (paket `imageio-ffmpeg`, opsional); tanpa ffmpeg dibuat MP4 codec mp4v (VLC/Windows/PowerPoint).
 
@@ -78,7 +81,8 @@ File bersama: `paru/config.py` (semua parameter + alasan), `paru/satu_citra.py` 
 `run_pipeline.py` (menjalankan semuanya), `app_uji.py` (aplikasi), `belajar.py` (tab Belajar mendalam), `paru/demo.py` + `paru/demo_template.html` (demo).
 Materi belajar (tidak mengubah pipeline): `materi.py` (teks bersama), `simulasi_masking.py` (simulasi Ridlo 28×28),
 `simulasi_tahap.py` (simulasi mini Mia/Afif/Arya/Wuli/Bryan; memanggil fungsi pipeline yang sama dan dicek dengan assert),
-`simulasi_pemutar.js` (satu pemutar untuk demo dan aplikasi), `komponen/klik_citra/` (gambar yang bisa diklik di aplikasi).
+`simulasi_pemutar.js` (satu pemutar untuk demo dan aplikasi), `komponen/klik_citra/` (gambar yang bisa diklik di aplikasi),
+`video_tahap.py` + `alat/buat_video_tahap.py` (video simulasi per orang); teks "kenapa" ada di `materi.py` (`KENAPA_TAHAP`).
 
 ## Hasil saat ini (data uji, 806 citra)
 

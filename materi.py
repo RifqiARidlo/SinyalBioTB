@@ -499,3 +499,220 @@ SIMBOL_TAHAP = {
         ("CI 95%", "selang kepercayaan", "persentil 2,5 sampai 97,5 dari hasil bootstrap"),
     ],
 }
+
+
+# ---------------------------------------------------------------- KENAPA setiap tahap dan setiap langkah simulasi
+# Dipakai pemutar simulasi (demo + aplikasi) dan video per tahap (alat/buat_video_tahap.py).
+# "tahap" = kenapa tahap ini ada; "langkah"[kode] = (kenapa langkah ini dilakukan, data apa yang dihitung: masuk → hitung → keluar).
+KENAPA_TAHAP = {
+    "mia": {
+        "tahap": "Model hanya sebaik datanya. Bila foto yang sama ada di data latih DAN data uji, nilai uji tampak bagus padahal model "
+                 "hanya hafal. Bila kelas timpang tidak disadari, akurasi menipu. Karena itu data dicatat, gambar kembar dicari, "
+                 "lalu data dibagi latih/uji dengan aman SEBELUM tahap lain dimulai.",
+        "langkah": {
+            "Inventaris": ("Kita harus tahu isi data sebelum memakainya: jumlah per kelas (timpang atau tidak), asal rumah sakit "
+                           "(untuk cek apakah model menyontek sumber), serta ukuran dan kanal (bekal pra-proses Afif).",
+                           "Masuk: file di folder Normal/ dan Tuberculosis/ + metadata.xlsx. Dihitung: kelas, sumber, lebar × tinggi, "
+                           "jumlah kanal tiap file. Keluar: tabel inventaris + rekap per kelas."),
+            "DCT": ("Membandingkan piksel satu per satu gagal bila foto sedikit beda terang atau ber-noise. DCT memisahkan bentuk kasar "
+                    "(frekuensi rendah) dari detail halus, jadi sidik jari citra tahan terhadap perubahan kecil.",
+                    "Masuk: citra mini 8×8 (pipeline: diperkecil ke 32×32). Dihitung: setiap koefisien C(u, v) = jumlah piksel × pola "
+                    "cosinus (u, v). Keluar: matriks DCT 8×8 (pipeline 32×32)."),
+            "Bit": ("Angka DCT harus diringkas menjadi sidik jari pendek yang mudah dibandingkan. Membandingkan dengan median membuat "
+                    "separuh bit 1 dan separuh 0, sehingga tidak bergantung pada terang-gelap foto.",
+                    "Masuk: pojok kiri atas DCT 4×4 (pipeline 8×8). Dihitung: median 16 angka itu, lalu [C > median] per angka. "
+                    "Keluar: 16 bit (pipeline 64 bit) = pHash."),
+            "Hamming": ("Perlu satu angka 'seberapa beda' dua citra. Jarak Hamming = banyak bit yang tidak sama: 0 berarti sidik jarinya "
+                        "kembar, kecil berarti sangat mirip.",
+                        "Masuk: pHash dua citra. Dihitung: XOR per bit, lalu jumlah bit 1. Keluar: d (0–16; pipeline 0–64)."),
+            "Semua pasangan": ("Kembar bisa tersebar di mana saja, jadi SEMUA pasangan harus dicek, bukan hanya yang bersebelahan.",
+                               "Masuk: pHash 20 citra. Dihitung: d untuk 190 pasangan. Keluar: matriks jarak; pasangan dengan d ≤ batas "
+                               "ditandai kembar."),
+            "Identik": ("Salinan persis tidak menambah informasi, hanya membuat model hafal dan memberi bobot ganda. Salinan dengan "
+                        "label berbeda membingungkan model (gambar sama, jawaban beda), jadi keduanya dibuang.",
+                        "Masuk: pasangan dengan d = 0. Dihitung: korelasi thumbnail r (dinormalkan z) dan label keduanya. "
+                        "Keluar: daftar citra yang dibuang."),
+            "Grup": ("Foto mirip (bukan identik) masih berguna, tetapi tidak boleh terpisah ke latih dan uji, karena model akan "
+                     "'mengenali' foto uji yang sudah dilihat. Union-find menggabungkan rantai kembar (A~B, B~C) menjadi satu grup.",
+                     "Masuk: pasangan kembar yang tidak dibuang. Dihitung: union-find. Keluar: nomor grup per citra."),
+            "Kelas timpang": ("Kalau TB hanya sedikit, model yang selalu menjawab Normal sudah tampak akurat. Ini harus diketahui supaya "
+                              "Wuli memberi bobot seimbang dan Bryan memakai sensitivitas, spesifisitas, AUC.",
+                              "Masuk: label citra yang dipakai. Dihitung: banyak TB dan Normal, akurasi model 'selalu Normal'. "
+                              "Keluar: perbandingan kelas."),
+            "80/20": ("Data uji harus disisihkan sekali dan tidak disentuh sampai evaluasi, supaya angka akhir jujur. Bertingkat menjaga "
+                      "proporsi TB sama; per grup mencegah kembar bocor ke uji.",
+                      "Masuk: citra + label + grup. Dihitung: StratifiedGroupKFold (5 lipatan → 1 lipatan = 20%) dengan seed 42. "
+                      "Keluar: kolom bagian = latih / uji."),
+        },
+    },
+    "afif": {
+        "tahap": "Rontgen datang dari rumah sakit dan mesin yang berbeda: ukuran, kanal warna, dan kontrasnya tidak sama. Otsu (Ridlo) "
+                 "hanya bekerja baik bila paru selalu tampak lebih gelap dan tidak penuh bintik noise. Pra-proses menyeragamkan semua "
+                 "citra: satu kanal, 256×256, kontras lokal diratakan, noise diredam.",
+        "langkah": {
+            "Grayscale": ("Otsu dan fitur bekerja pada SATU angka kecerahan per piksel, bukan tiga. Bobot luminans mengikuti kepekaan "
+                          "mata, jadi hasilnya sama dengan 'terang' yang dilihat dokter.",
+                          "Masuk: R, G, B setiap piksel (32×32 = 1.024 piksel; pipeline 512×512). Dihitung: Y = 0,299R + 0,587G + 0,114B. "
+                          "Keluar: citra abu-abu 1 kanal."),
+            "Resize": ("Semua citra harus berukuran sama supaya parameter (radius, ambang luas, petak CLAHE) berlaku sama. Citra lebih kecil "
+                       "juga lebih cepat. Rata-rata 2×2 meredam noise dan mencegah pola palsu.",
+                       "Masuk: citra abu-abu 32×32 (pipeline 512×512). Dihitung: rata-rata setiap blok 2×2. Keluar: I_resize 16×16 "
+                       "(pipeline 256×256)."),
+            "Histogram": ("CLAHE harus tahu sebaran kecerahan di setiap petak sebelum meregangkan kontrasnya.",
+                          "Masuk: piksel satu petak I_resize (mini 256 piksel; pipeline 1.024 piksel per petak). Dihitung: n(v) = banyak "
+                          "piksel bernilai v. Keluar: histogram 256 batang."),
+            "Potong": ("Tanpa pemotongan, daerah rata (mis. latar hitam) akan diregangkan berlebihan dan noisenya ikut menyala. Batas clip "
+                       "membatasi penguatan kontras.",
+                       "Masuk: histogram petak. Dihitung: batas = clip × piksel/256; kelebihan di atas batas dijumlah lalu dibagi rata ke "
+                       "semua level. Keluar: histogram terpotong h'."),
+            "CDF & LUT": ("Untuk meratakan kontras, nilai yang padat piksel harus direnggangkan. CDF memberi urutan peringkat tiap nilai; "
+                          "LUT mengubah peringkat itu menjadi nilai baru 0–255.",
+                          "Masuk: histogram terpotong h'. Dihitung: CDF(v) = jumlah kumulatif, LUT(v) = round(CDF(v)·255/N). Keluar: "
+                          "tabel peta 256 angka."),
+            "Petakan": ("Tabel peta baru berguna bila setiap piksel benar-benar diganti. Hasilnya: tepi paru dan iga lebih tegas, jadi "
+                        "Otsu lebih mudah memisahkan paru.",
+                        "Masuk: I_resize + LUT. Dihitung: I_clahe(x, y) = LUT(I_resize(x, y)) untuk setiap piksel. Keluar: I_clahe."),
+            "Gauss →": ("CLAHE ikut menguatkan bintik noise. Bintik kecil membuat ambang Otsu memecah paru menjadi banyak potongan. Gaussian "
+                        "dikerjakan mendatar dulu karena kernel 2D bisa dipisah (lebih cepat, hasil sama).",
+                        "Masuk: I_clahe. Dihitung: H(x, y) = Σ k(i)·I(x+i, y), 13 bobot Gauss σ = 2, tepi dipantulkan. Keluar: H."),
+            "Gauss ↓": ("Arah tegak melengkapi rata-rata berbobot 2D. Hasilnya I_halus: kontras tetap, bintik noise hilang, siap untuk "
+                        "Otsu Ridlo.",
+                        "Masuk: H. Dihitung: I_halus(x, y) = Σ k(i)·H(x, y+i). Keluar: I_halus (dicek vs OpenCV GaussianBlur)."),
+            "Ringkas": ("Melihat seluruh rantai sekaligus menunjukkan alasan setiap langkah dan dua keluaran Afif: I_halus untuk Ridlo, "
+                        "I_resize untuk Arya.",
+                        "Masuk: citra asal. Dihitung: rantai grayscale → resize → CLAHE → Gauss. Keluar: 5 citra berdampingan."),
+        },
+    },
+    "arya": {
+        "tahap": "Logistic Regression tidak bisa membaca gambar; ia butuh angka. Arya meringkas paru menjadi 12 angka yang punya arti "
+                 "medis: seberapa putih (bercak/opak), seberapa belang (std, GLCM, kekasaran lokal), seberapa luas paru, dan seberapa "
+                 "beda kiri-kanan. Angka diambil dari I_resize (sebelum CLAHE) di dalam masker paru Ridlo.",
+        "langkah": {
+            "μ, σ toraks": ("Rontgen dari mesin berbeda punya terang berbeda. Membandingkan paru dengan toraks foto itu SENDIRI membuat fitur "
+                            "tidak bergantung pada pengaturan mesin.",
+                            "Masuk: I_resize di kotak toraks K (dari Ridlo). Dihitung: μ = rata-rata, σ = simpangan baku. Keluar: dua "
+                            "angka μ dan σ."),
+            "z-score": ("Angka mentah 0–255 tidak bisa dibandingkan antar foto. z-score menyatakan 'berapa σ lebih terang dari rata-rata "
+                        "toraks', jadi bercak putih terlihat sebagai z positif di foto mana pun.",
+                        "Masuk: I_resize + μ, σ. Dihitung: z(x, y) = (I − μ)/σ setiap piksel. Keluar: peta z."),
+            "median": ("TB membuat paru lebih putih (infiltrat, konsolidasi). Median z per paru mengukur kecerahan khas paru tanpa "
+                       "terganggu beberapa piksel ekstrem.",
+                       "Masuk: nilai z di dalam masker paru kanan dan kiri. Dihitung: urutkan, ambil nilai tengah. Keluar: kanan_median, "
+                       "kiri_median."),
+            "std": ("Paru sehat cenderung rata, paru TB belang (bercak, kavitas). Simpangan baku mengukur keragaman kecerahan.",
+                    "Masuk: I_resize di dalam masker per paru. Dihitung: std = √(rata-rata (I − Ī)²). Keluar: kanan_std, kiri_std."),
+            "GLCM": ("std tidak tahu letak piksel. GLCM menghitung pasangan piksel BERTETANGGA, jadi membedakan tekstur halus dari "
+                     "tekstur kasar walau std-nya sama.",
+                     "Masuk: I_resize dikuantisasi (piksel // 8 → 32 level) di dalam masker. Dihitung: banyak pasangan (a, b) bertetangga "
+                     "jarak 1 di 4 arah. Keluar: 4 matriks GLCM."),
+            "Homogenitas": ("Matriks GLCM terlalu besar untuk model. Homogenitas meringkasnya jadi satu angka: tinggi bila tetangga mirip "
+                            "(halus), rendah bila belang.",
+                            "Masuk: 4 GLCM. Dihitung: P = G/ΣG, H = Σ P/(1 + (a − b)²), dirata-rata 4 arah. Keluar: glcm_homogen per paru."),
+            "kasar lokal": ("Bercak TB sering kecil dan setempat. std seluruh paru bisa tidak berubah, tetapi jendela kecil di sekitar "
+                            "bercak menjadi sangat belang.",
+                            "Masuk: I_resize di dalam masker. Dihitung: std di jendela 7×7 setiap piksel, dibagi σ toraks, lalu persentil 90. "
+                            "Keluar: kasar_lokal per paru."),
+            "12 fitur": ("Wuli butuh satu baris angka per citra dengan urutan tetap. Selisih kiri-kanan ditambahkan karena TB sering "
+                         "hanya di satu sisi.",
+                         "Masuk: 5 fitur × 2 paru. Dihitung: + |luas kanan − luas kiri| dan |median kanan − median kiri|. Keluar: "
+                         "12 angka per citra."),
+        },
+    },
+    "wuli": {
+        "tahap": "12 angka dari Arya harus diubah menjadi satu keputusan TB/Normal. Logistic Regression memberi bobot pada setiap fitur "
+                 "(bisa dibaca: fitur mana mendorong ke TB), mengeluarkan peluang 0–1, lalu threshold memutuskan. Model sederhana "
+                 "ini dipilih supaya setiap keputusan bisa dijelaskan.",
+        "langkah": {
+            "Data": ("Model belajar dari contoh berlabel. Dua fitur dipakai di simulasi supaya titik dan garis keputusan bisa digambar "
+                     "di bidang datar.",
+                     "Masuk: 12 citra latih asli (fitur Arya + label Mia). Dihitung: ambil 2 fitur paling memisahkan (AUC tertinggi). "
+                     "Keluar: tabel 12 × 2 + titik di bidang."),
+            "Standardisasi": ("Fitur punya satuan berbeda (std puluhan, luas pecahan). Tanpa disamakan, bobot dan penalti L2 tidak adil. "
+                              "μ dan σ diambil dari data LATIH saja agar data uji tidak bocor.",
+                              "Masuk: fitur latih. Dihitung: μ, σ per fitur; x' = (x − μ)/σ. Keluar: fitur baku (rata-rata 0, sd 1)."),
+            "Belajar": ("Bobot terbaik tidak diketahui di awal. Gradient descent menggeser w dan b sedikit demi sedikit ke arah yang "
+                        "menurunkan log-loss, sampai garis keputusan memisahkan TB dari Normal sebaik mungkin.",
+                        "Masuk: x', y, bobot kelas (balanced), C = 1. Dihitung: p = σ(b + w·x'), gradien ∂J/∂w, ∂J/∂b, langkah η. "
+                        "Keluar: w, b per iterasi + kurva J."),
+            "Prediksi": ("Jumlah berbobot s bisa bernilai berapa saja. Sigmoid mengubahnya menjadi peluang 0–1 yang mudah dibaca.",
+                         "Masuk: x' satu citra + w, b. Dihitung: s = b + Σ w·x', p = 1/(1 + e^(−s)). Keluar: peluang TB p."),
+            "Threshold": ("Batas 0,5 bukan yang terbaik untuk skrining. Melewatkan pasien TB lebih berbahaya daripada salah curiga, jadi "
+                          "threshold dipilih agar ≥ 90% TB latih tertangkap.",
+                          "Masuk: skor p semua TB latih. Dihitung: urutkan, ambil skor urutan ke-(k+1) terendah. Keluar: threshold."),
+            "Model asli": ("Model sungguhan memakai 12 fitur dengan cara hitung yang sama. Bobot menunjukkan fitur mana yang paling "
+                           "berpengaruh dan arahnya.",
+                           "Masuk: 12 fitur latih asli (3.224 citra). Dihitung: scikit-learn LogisticRegression (C = 1, balanced). "
+                           "Keluar: 12 bobot + intersep + μ, σ + threshold (model.pkl)."),
+        },
+    },
+    "bryan": {
+        "tahap": "Model harus diuji pada citra yang tidak pernah dilihat saat belajar. Bryan mengukur seberapa sering model benar, "
+                 "berapa TB yang terlewat, seberapa yakin angka itu (bootstrap), dan apakah model menyontek asal rumah sakit.",
+        "langkah": {
+            "Data uji": ("Nilai pada data latih terlalu optimis (model sudah melihatnya). Hanya data uji yang memberi gambaran jujur "
+                         "untuk pasien baru.",
+                         "Masuk: 12 citra uji asli + 12 fitur. Dihitung: skor p model asli. Keluar: tabel skor + label."),
+            "Confusion": ("Satu angka akurasi menyembunyikan JENIS salah. Confusion matrix memisahkan TB terlewat (FN, berbahaya) dari "
+                          "Normal dicurigai (FP, hanya pemeriksaan lanjut).",
+                          "Masuk: skor p, threshold Wuli, label. Dihitung: ŷ = [p ≥ threshold], lalu cocokkan dengan y satu per satu. "
+                          "Keluar: TP, FN, TN, FP."),
+            "Metrik": ("Akurasi bisa menipu bila kelas timpang. Sensitivitas (TB tertangkap) dan spesifisitas (Normal benar) "
+                       "menunjukkan kekuatan di tiap kelas.",
+                       "Masuk: TP, FN, TN, FP. Dihitung: (TP+TN)/n, TP/(TP+FN), TN/(TN+FP). Keluar: 3 persen."),
+            "ROC": ("Metrik di atas bergantung pada satu threshold. ROC menunjukkan semua pilihan threshold sekaligus.",
+                    "Masuk: skor + label. Dihitung: untuk setiap threshold dari tinggi ke rendah: TPR, FPR. Keluar: titik-titik kurva ROC."),
+            "AUC": ("Perlu satu angka yang tidak bergantung threshold. AUC = peluang TB acak diberi skor lebih tinggi daripada Normal "
+                    "acak: 0,5 = menebak, 1 = sempurna.",
+                    "Masuk: skor TB dan Normal. Dihitung: bandingkan setiap pasangan TB–Normal (menang 1, seri ½). Keluar: AUC."),
+            "Bootstrap": ("Data uji terbatas, jadi AUC bisa kebetulan tinggi atau rendah. Bootstrap memperkirakan rentang AUC bila data uji "
+                          "diambil ulang.",
+                          "Masuk: skor + label data uji. Dihitung: 1.000× ambil n citra acak dengan pengembalian, hitung AUC. Keluar: "
+                          "persentil 2,5–97,5 = CI 95%."),
+            "Per sumber": ("Bila TB dan Normal datang dari rumah sakit berbeda, model bisa belajar 'ciri rumah sakit', bukan TB. AUC di "
+                           "dalam SATU sumber (NLM punya TB dan Normal) mengecek hal itu.",
+                           "Masuk: skor, label, sumber. Dihitung: AUC terpisah per sumber. Keluar: tabel AUC per sumber."),
+        },
+    },
+    "ridlo": {
+        "tahap": "Fitur Arya harus dihitung HANYA di paru. Tulang, jantung, latar, dan teks di foto akan mengacaukan angka bila ikut "
+                 "dihitung. Ridlo membuat masker paru kanan dan kiri dari citra halus I dengan Otsu dan operasi masker yang bisa "
+                 "dijelaskan langkah demi langkah.",
+        "langkah": {
+            "Citra": ("Masking dan Otsu bekerja langsung pada angka kecerahan. Melihat angkanya membuat setiap keputusan bisa dihitung "
+                      "tangan.",
+                      "Masuk: citra halus I dari Afif (mini 28×28; pipeline 256×256). Dihitung: belum ada. Keluar: grid angka 0–255."),
+            "Otsu 1": ("Ambang tubuh vs latar berbeda di setiap foto. Otsu memilih ambang otomatis yang paling memisahkan dua kelompok "
+                       "kecerahan, tanpa angka tetap.",
+                       "Masuk: histogram SEMUA piksel I. Dihitung: w₀, w₁, μ₀, μ₁, σ²_B(t) untuk setiap t. Keluar: t₁ = argmax σ²_B."),
+            "M1": ("Perlu tahu di mana tubuh berada untuk membatasi pencarian paru.",
+                   "Masuk: I + t₁. Dihitung: m₁ = [I > t₁] setiap piksel. Keluar: masker tubuh 0/1."),
+            "M2": ("Paru selalu di dalam rongga dada. Kotak toraks membuang latar dan tepi foto; garis tengah (tulang belakang) memisahkan "
+                   "paru kanan dari kiri.",
+                   "Masuk: m₁ dan I. Dihitung: proporsi tubuh per kolom/baris P_x, P_y > τ; kolom paling terang di tengah. Keluar: kotak K "
+                   "+ x_tengah."),
+            "Otsu 2": ("Di dalam dada, pemisahnya berbeda: paru (gelap) vs jaringan/tulang (terang). Otsu dihitung ulang hanya di kotak K "
+                       "supaya latar tidak ikut memengaruhi ambang.",
+                       "Masuk: histogram piksel I di dalam K. Dihitung: σ²_B(t) setiap t. Keluar: t₂."),
+            "M3": ("Paru adalah daerah gelap di dalam dada.",
+                   "Masuk: I, t₂, K. Dihitung: G = [I ≤ t₂] ∧ K. Keluar: masker gelap G."),
+            "M4": ("Udara di luar tubuh (ketiak, bahu) juga gelap dan menempel ke tepi kotak. Kupas tepi menghapusnya sebelum memilih "
+                   "potongan paru.",
+                   "Masuk: G. Dihitung: jalan dari 4 sisi kotak, piksel gelap yang tersambung ke tepi dikupas (atas/bawah dibatasi). "
+                   "Keluar: D = G tanpa pinggiran gelap."),
+            "M5a": ("Paru kadang tersambung ke udara luar lewat celah tipis. Erosi memutus sambungan tipis itu.",
+                    "Masuk: D. Dihitung: E = min di tetangga + (erosi), cincin T = piksel tepi kotak. Keluar: E dan T."),
+            "M5b": ("Setelah diputus, setiap potongan dinilai sendiri: potongan yang banyak menyentuh tepi adalah udara luar.",
+                    "Masuk: E, T. Dihitung: label potongan, luas, kontak dengan T, batas √luas. Keluar: potongan kandidat paru."),
+            "M5c": ("Erosi tadi mengikis tepi paru. Dilasi mengembalikan ukurannya, lalu dipotong dengan D supaya tidak melebar keluar.",
+                    "Masuk: kandidat + D. Dihitung: max di tetangga + (dilasi), lalu ∧ D. Keluar: A."),
+            "M6": ("Iga dan pembuluh membuat celah di paru. Closing menyambung potongan yang terpisah celah sempit.",
+                   "Masuk: A. Dihitung: dilasi lalu erosi (lingkaran radius r), ∧ K. Keluar: S."),
+            "M7": ("Masih ada potongan kecil yang bukan paru. Paru kanan dan kiri adalah potongan TERBESAR di tiap sisi garis tengah.",
+                   "Masuk: S, x_tengah. Dihitung: label, luas, pusat tiap potongan; ambil terbesar kiri dan kanan. Keluar: 2 potongan paru."),
+            "M8": ("Bercak putih di paru (justru tanda TB!) bisa membuat lubang di masker. Lubang diisi supaya fitur menghitung SELURUH "
+                   "paru; QC menolak masker yang luasnya tidak wajar (di luar 8–55% citra).",
+                   "Masuk: 2 potongan paru. Dihitung: banjir dari tepi citra, 0 yang tidak terjangkau = lubang → 1; QC: harus 2 paru dan luas di rentang wajar. "
+                   "Keluar: masker paru kanan + kiri."),
+        },
+    },
+}

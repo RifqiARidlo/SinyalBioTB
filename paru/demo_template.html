@@ -240,6 +240,8 @@ pre.code { font-family: var(--f-mono); font-size: .78rem; line-height: 1.55; bac
 @media (max-width: 520px) { .lcrow { grid-template-columns: 1fr; gap: 0; } }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
 @media (max-width: 520px) { .metric { min-width: 92px; } h2 { font-size: 1.4rem; } .wbar { grid-template-columns: minmax(0, 132px) 1fr 58px; gap: 6px; } .wbar .lab { font-size: .7rem; } }
+.sp-why{background:rgba(63,211,163,.12);border-left:3px solid #3fd3a3;border-radius:8px;padding:6px 10px;font-size:.88rem;margin:4px 0}.sp-why b{color:#1f9e77}
+.sp-data{background:rgba(125,143,255,.12);border-left:3px solid #7d8fff;border-radius:8px;padding:6px 10px;font-size:.88rem;margin:4px 0}.sp-data b{color:#5a6ee0}
 </style>
 
 <header class="top">
@@ -867,7 +869,11 @@ function pasangTahap(el, k) {
   const a = el.querySelector(".card.dasar") || el.querySelector(".mudah") || el.querySelector(".tabhead"); if (!a) return;
   a.insertAdjacentHTML("afterend", `<div class="tahapblok">${alurTahapCard(k)}${kamusTahapCard(k)}
     <div class="card"><h3>🧪 Simulasi hitung tangan bergerak · ${esc(T.judul)}</h3><div id="sp_${k}"></div></div>
-    <details class="card"><summary>🖼️ Ilustrasi semua langkah sekaligus (${T.langkah.length} langkah, hasil akhir tiap langkah)</summary><div id="spg_${k}" style="margin-top:8px"></div></details></div>`);
+    <details class="card"><summary>🖼️ Ilustrasi semua langkah sekaligus (${T.langkah.length} langkah, hasil akhir tiap langkah)</summary><div id="spg_${k}" style="margin-top:8px"></div></details>
+    <details class="card"><summary>🎬 Video simulasi ${esc(NAMA_TAHAP[k] || k)} (kenapa setiap langkah + data yang dihitung + animasi, ±2–3 menit)</summary>
+      <video src="video/simulasi_${k}.mp4" controls preload="none" style="width:100%;margin-top:8px;border-radius:10px"></video>
+      <p class="small muted">File: <code>hasil\\video\\simulasi_${k}.mp4</code> (dibuat MULAI.bat menu 6). Bila video tidak muncul, buat dulu lewat menu 6
+      atau buka filenya langsung. Poster semua langkah: <code>hasil\\video\\ilustrasi_simulasi_${k}.png</code>.</p></details></div>`);
   if (SP_INST[k]) SP_INST[k].stop();
   state.sp ||= {}; state.sp[k] ||= { i: 0, f: null, laju: "sedang" };
   SP_INST[k] = SP.pasang(el.querySelector("#sp_" + k), T, { keadaan: state.sp[k] });
@@ -1052,6 +1058,7 @@ function simCard() {
   const R = D.simulasi; if (!R) return "";
   return `<div class="card" id="simCard"><h3>🧪 Simulasi hitung tangan: rontgen mini ${R.M}×${R.M}, langkah demi langkah</h3>
     <p class="small">Rontgen buatan kecil supaya <b>setiap piksel bisa dihitung tangan</b>. Rumus dan fungsi sama dengan pipeline (Otsu dari <code>otsu()</code>, erosi/dilasi OpenCV, komponen 8 tetangga, isi lubang SciPy); beberapa ukuran diperkecil sebanding (tabel parameter). Pilih langkah, lalu <b>klik kotak mana saja</b> untuk melihat hitungannya. Tekan <b>▶ Putar</b> untuk melihat langkah itu <b>bergerak piksel demi piksel</b>: Otsu mencoba t satu per satu, profil dijumlah kolom demi kolom, setiap piksel dibandingkan dengan t, kupas tepi berjalan dari 4 sisi, jendela + bergeser untuk erosi/dilasi/closing, nomor potongan menyebar, dan air dari tepi mencari lubang. Angka hitungan ikut berubah setiap bingkai.</p>
+    ${R.kenapa ? `<div class="sp-why"><b>🎯 Kenapa tahap ini dilakukan?</b> ${esc(R.kenapa)}</div>` : ""}
     <div class="steps" id="simSteps">${R.langkah.map((l, i) => `<button type="button" data-sim="${i}">${esc(l.kode)}</button>`).join("")}</div>
     <div id="simBody"></div>
     <details><summary>Parameter versi mini vs pipeline 256×256</summary><div class="scroll"><table><tr><th class="l">Parameter</th><th>Mini ${R.M}×${R.M}</th><th>Pipeline 256×256</th><th class="l">Catatan</th></tr>${R.param.map((p) => `<tr><td class="l">${esc(p[0])}</td><td>${esc(p[1])}</td><td>${esc(p[2])}</td><td class="l small">${esc(p[3])}</td></tr>`).join("")}</table></div></details></div>`;
@@ -1083,7 +1090,8 @@ function wireSim() {
   const draw = () => {
     stop();
     const l = R.langkah[state.sim.i], p = P();
-    $("#simBody").innerHTML = `<h3 style="margin:0">${esc(l.judul)}</h3><div class="math">${esc(l.rumus)}</div><p class="small" style="margin:0">${esc(l.teks)}</p>
+    $("#simBody").innerHTML = `<h3 style="margin:0">${esc(l.judul)}</h3>${l.kenapa ? `<div class="sp-why"><b>🎯 Kenapa langkah ini?</b> ${esc(l.kenapa)}</div>` : ""}
+      ${l.data ? `<div class="sp-data"><b>📥 Data yang dihitung:</b> ${esc(l.data)}</div>` : ""}<div class="math">${esc(l.rumus)}</div><p class="small" style="margin:0">${esc(l.teks)}</p>
       ${p ? `<div class="simctl"><button type="button" id="simPlay">▶ Putar</button><button type="button" id="simPrev" title="mundur 1 bingkai">◀</button><button type="button" id="simNext" title="maju 1 bingkai">▶|</button><button type="button" id="simEnd">⏭ Hasil akhir</button>
         <select id="simLaju">${["lambat", "sedang", "cepat"].map((v) => `<option${v === state.sim.laju ? " selected" : ""}>${v}</option>`).join("")}</select>
         <input type="range" id="simPos" min="0" max="${p.frames.length}" value="${p.frames.length}"><span class="small muted" id="simLbl"></span></div>

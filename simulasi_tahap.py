@@ -956,5 +956,16 @@ def bryan(df: pd.DataFrame, model: dict) -> dict:
             "langkah": [s1, s2, s3, s4, s5, s6, s7]}
 
 
+def tambah_kenapa(k: str, t: dict) -> dict:
+    """Tempel 'kenapa' tahap dan ('kenapa', 'data') setiap langkah dari materi.KENAPA_TAHAP (satu sumber teks)."""
+    from materi import KENAPA_TAHAP
+    K = KENAPA_TAHAP[k]
+    t["kenapa"] = K["tahap"]
+    for l_ in t["langkah"]:
+        l_["kenapa"], l_["data"] = K["langkah"][l_["kode"]]
+    return t
+
+
 def semua(df: pd.DataFrame, model: dict, stat: pd.DataFrame | None = None) -> dict:
-    return {"mia": mia(), "afif": afif(), "arya": arya(), "wuli": wuli(df, model, stat), "bryan": bryan(df, model)}
+    T = {"mia": mia(), "afif": afif(), "arya": arya(), "wuli": wuli(df, model, stat), "bryan": bryan(df, model)}
+    return {k: tambah_kenapa(k, t) for k, t in T.items()}
