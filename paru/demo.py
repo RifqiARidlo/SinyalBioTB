@@ -90,6 +90,96 @@ def _thumb_kontur(path: str, size: int = 160) -> str:
     return _png(rgb, size)
 
 
+def _otsu_rinci(o: dict) -> dict:
+    """Angka Otsu di t* untuk tabel komponen rumus di demo."""
+    h, t = o["hist"], o["t"]
+    lv = np.arange(256)
+    n0, n1 = float(h[:t + 1].sum()), float(h[t + 1:].sum())
+    return {"t": t, "N": int(h.sum()), "n0": int(n0), "n1": int(n1),
+            "s0": int((lv[:t + 1] * h[:t + 1]).sum()), "s1": int((lv[t + 1:] * h[t + 1:]).sum()),
+            "w0": _r(o["w0"]), "w1": _r(o["w1"]), "mu0": _r(o["mu0"], 2), "mu1": _r(o["mu1"], 2),
+            "sb2": _r(o["sigma_b2"][t], 1), "sT2": _r(o["sigma_total2"], 1), "eta": _r(o["eta"])}
+
+
+def rincian_masking(seg: dict) -> dict:
+    """Hitung ulang langkah perantara segmentasi() (fungsi & parameter SAMA) untuk penjelasan M1-M8 di demo.
+    Tidak mengubah pipeline: hanya membaca masker yang sudah ada dan mengulang tabel keputusannya."""
+    from scipy import ndimage as ndi
+    from .tahap2_segmentasi import _label, _lingkaran, kupas_tepi
+    bt, K, G = seg["toraks"], seg["kotak"], seg["gelap"]
+    x0, x1, y0, y1 = bt["kotak"]
+    hh, ww = y1 - y0 + 1, x1 - x0 + 1
+    # kupas tepi per arah
+    g = G[y0:y1 + 1, x0:x1 + 1].astype(np.uint8)
+    b = C.KUPAS_BINGKAI
+    gj = g.copy()
+    gj[:b, :] = gj[-b:, :] = 1
+    gj[:, :b] = gj[:, -b:] = 1
+
+    def jalan(arr, axis, maks):
+        run = np.cumprod(arr, axis=axis)
+        return (run > 0) & (run.sum(axis=axis, keepdims=True) <= maks)
+
+    mh = C.KUPAS_MAKS_ATAS_BAWAH * hh
+    arah = {"kiri": jalan(gj, 1, ww), "kanan": jalan(gj[:, ::-1], 1, ww)[:, ::-1],
+            "atas": jalan(gj, 0, mh), "bawah": jalan(gj[::-1], 0, mh)[::-1]}
+    per_arah = {k: int((m & (g > 0)).sum()) for k, m in arah.items()}
+    luar = kupas_tepi(G, bt["kotak"])
+    D = G & ~luar
+    # udara luar: erosi, komponen, kontak tepi
+    se_e = _lingkaran(C.ERODE_RADIUS)
+    er = cv2.erode(D.astype(np.uint8), se_e) > 0
+    lab, n = _label(er)
+    tepi = K & ~(cv2.erode(K.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0)
+    udara = []
+    for k in range(1, n + 1):
+        m = lab == k
+        a = int(m.sum())
+        kt = int((m & tepi).sum())
+        bts = C.AIR_CONTACT_RATIO * np.sqrt(a)
+        kep = "diabaikan (< 20 px)" if a < 20 else ("udara luar, dibuang" if kt > bts else "kandidat paru")
+        udara.append({"luas": a, "kontak": kt, "batas": round(float(bts), 1), "keputusan": kep})
+    udara.sort(key=lambda r: -r["luas"])
+    # closing -> komponen, pilih per sisi
+    h, w = K.shape
+    mid = bt["garis_tengah"]
+    labc, nc = _label(seg["tersambung"])
+    info, terbaik = [], {"kanan pasien": (0, 0), "kiri pasien": (0, 0)}     # aturan sama dengan segmentasi() langkah 4
+    for k in range(1, nc + 1):
+        m = labc == k
+        a = int(m.sum())
+        cy, cx = ndi.center_of_mass(m)
+        ok_l = a >= C.MIN_LUNG_FRACTION * h * w
+        ok_y = C.LUNG_Y_RANGE[0] * h <= cy <= C.LUNG_Y_RANGE[1] * h
+        sisi = "kanan pasien" if cx < mid else "kiri pasien"
+        if ok_l and ok_y:
+            terbaik[sisi] = max(terbaik[sisi], (a, k))
+        info.append((k, a, cy, cx, ok_l, ok_y, sisi))
+    pilih = {k for _, k in terbaik.values() if k > 0}
+    komp = []
+    for k, a, cy, cx, ok_l, ok_y, sisi in info:
+        if k in pilih:
+            kep, als = "DIPILIH", f"terbesar di sisi {sisi}"
+        elif not ok_l:
+            kep, als = "dibuang", f"luas < {C.MIN_LUNG_FRACTION:.0%} citra"
+        elif not ok_y:
+            kep, als = "dibuang", "pusat di luar 15–85% tinggi"
+        else:
+            kep, als = "dibuang", f"bukan yang terbesar di sisi {sisi}"
+        komp.append({"luas": a, "persen": round(100 * a / (h * w), 2), "cy": round(float(cy), 1), "cx": round(float(cx), 1),
+                     "sisi": sisi, "keputusan": kep, "alasan": als})
+    komp.sort(key=lambda r: -r["luas"])
+    return {
+        "otsu1": _otsu_rinci(bt["otsu"]), "otsu2": _otsu_rinci(seg["otsu"]),
+        "n": {"tubuh": int(bt["tubuh"].sum()), "kotak": int(K.sum()), "gelap": int(G.sum()), "luar": int(luar.sum()), "D": int(D.sum()),
+              "erosi": int(er.sum()), "tepi": int(tepi.sum()), "A": int(seg["tanpa_udara"].sum()), "S": int(seg["tersambung"].sum()),
+              "dua": int(seg["dua_terbesar"].sum()), "paru": int(seg["paru"].sum()),
+              "potongan_gelap": int(_label(G)[1]), "potongan_erosi": int(n), "potongan_closing": int(nc)},
+        "kupas": {"per_arah": per_arah, "lmax_ab": round(float(mh), 1), "lebar": int(ww), "tinggi": int(hh)},
+        "udara": udara, "komponen": komp, "profil_maks": _r(float(bt["profil_kolom"].max()), 2),
+    }
+
+
 def data_sampel(row: pd.Series, model: dict) -> dict:
     gray, info = baca_abu(row["path"])
     r = proses_lengkap(gray)
@@ -126,6 +216,7 @@ def data_sampel(row: pd.Series, model: dict) -> dict:
                    "profil_kolom": [_r(v, 3) for v in bt["profil_kolom"]], "profil_baris": [_r(v, 3) for v in bt["profil_baris"]],
                    "intensitas_kolom": [_r(v, 1) for v in bt["intensitas_kolom"]], "cari": [int(v) for v in bt["cari"]]},
         "otsu2": {k2: _r(seg["otsu"][k2]) for k2 in ("t", "w0", "w1", "mu0", "mu1", "eta")},
+        "masking": rincian_masking(seg),
         "n_komponen": seg["n_komponen"], "luas": _r(seg["luas_paru"]), "ok": bool(seg["ok"]), "alasan": seg["alasan"],
         "fitur": {f: _r(v, 5) for f, v in r["fitur"].items()}, "mu_toraks": _r(extra["mu_toraks"], 3),
         "sd_toraks": _r(extra["sd_toraks"], 3), "n_kanan": int(seg["kanan"].sum()), "n_kiri": int(seg["kiri"].sum()),

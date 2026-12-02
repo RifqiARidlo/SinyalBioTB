@@ -17,7 +17,7 @@ Penjelasan lengkap (rumus, matriks piksel, animasi Otsu, tanya-jawab ujian) ada 
 Buka lewat menu 1. Tab **Pipeline** mengikuti satu rontgen melewati 11 tahap: setiap tahap menunjukkan input vs output,
 nilai piksel, matriks, peta selisih, rumus, dan tombol hitung di titik yang diklik. Kotak AUC/akurasi/sensitivitas/spesifisitas
 di bagian atas bisa diklik untuk melihat rumus dengan angka asli. Tombol **Kelas & kondisi paru** menjelaskan isi tiap kelas.
-Setiap tab juga menampilkan potongan kode Python yang benar-benar dijalankan.
+Setiap tab juga menampilkan potongan kode Python yang benar-benar dijalankan. Tab **Ridlo** dibuka dengan kartu **📐 Dasar & rumus baku** (Otsu + 4 jenis operasi masker), lalu kartu **Masking lengkap M1–M8**: rumus setiap masker, tabel komponen (arti, nilai di rontgen ini, alasan/dari mana), tabel potongan udara luar dan potongan yang dipilih/dibuang. Angkanya dihitung `paru/demo.py` (`rincian_masking`) dengan fungsi dan parameter yang sama dengan pipeline.
 
 ## Mulai cepat
 

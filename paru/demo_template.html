@@ -673,6 +673,120 @@ function renderAfif(el) {
 /* ======================= RIDLO ======================= */
 let playTimer = null;
 function stopPlay() { state.playing = false; if (playTimer) cancelAnimationFrame(playTimer); playTimer = null; }
+/* ---- Ridlo: dasar & rumus baku + masking lengkap M1–M8 (angka dari paru/demo.py rincian_masking) ---- */
+function tabelKomp(rows) {
+  return `<div class="scroll"><table><tr><th class="l">Komponen</th><th class="l">Arti</th><th class="l">Nilai di rontgen ini</th><th class="l">Alasan / dari mana</th></tr>${rows.map((r) => `<tr>${r.map((c, i) => `<td class="l${i === 0 ? " mono" : ""}">${c}</td>`).join("")}</tr>`).join("")}</table></div>`;
+}
+function dasarRidlo(s) {
+  const M = s.masking; if (!M) return "";
+  return `<div class="card"><h3>📐 Dasar &amp; rumus baku (dibaca dulu sebelum langkah-langkahnya)</h3>
+    <p class="small"><b>Otsu (1979)</b>, <i>A threshold selection method from gray-level histograms</i>, IEEE Trans. SMC 9(1):62–66: pilih batas t yang membelah histogram menjadi 2 kelas dengan <b>varians antar kelas terbesar</b>. Tidak ada parameter yang disetel manusia; hanya histogram.</p>
+    <div class="math">p(i) = n(i) / N                                   peluang nilai i
+w₀(t) = Σ_{i=0..t} p(i)            w₁(t) = 1 − w₀(t)
+μ₀(t) = Σ_{i=0..t} i·p(i) / w₀     μ₁(t) = Σ_{i>t} i·p(i) / w₁
+σ²_B(t) = w₀ · w₁ · (μ₀ − μ₁)²                     varians ANTAR kelas (between)
+σ²_W(t) = w₀·σ₀² + w₁·σ₁²                          varians DI DALAM kelas (within)
+σ²_B + σ²_W = σ²_T (tetap)  →  t* = argmax σ²_B = argmin σ²_W</div>
+    <p class="small"><b>Masker</b> = matriks 256×256 berisi 0/1 (1 = ikut, 0 = tidak). Semua masking hanya memakai 4 jenis operasi:</p>
+    <div class="scroll"><table><tr><th class="l">Operasi</th><th class="l">Simbol</th><th class="l">Arti per piksel</th><th class="l">Dasar</th></tr>
+      <tr><td class="l">Ambang</td><td class="l mono">[ I ≤ t ]</td><td class="l">1 bila nilai piksel ≤ t</td><td class="l">Otsu (1979)</td></tr>
+      <tr><td class="l">Logika himpunan</td><td class="l mono">∧ DAN · ∨ ATAU · ¬ BUKAN</td><td class="l">∧: 1 bila dua-duanya 1; ¬ membalik 0 ↔ 1</td><td class="l">aljabar Boole</td></tr>
+      <tr><td class="l">Morfologi</td><td class="l mono">⊖ erosi · ⊕ dilasi · • closing</td><td class="l">erosi: 1 bila SEMUA tetangga di cakram 1; dilasi: 1 bila ADA tetangga 1; closing = dilasi lalu erosi</td><td class="l">Serra (1982); Gonzalez &amp; Woods bab 9</td></tr>
+      <tr><td class="l">Komponen terhubung</td><td class="l mono">C₁, C₂, …</td><td class="l">piksel 1 yang bersentuhan (8 arah) diberi nomor sama</td><td class="l">Rosenfeld &amp; Pfaltz (1966)</td></tr></table></div>
+    <div class="math">paru = isi( terbesar_per_sisi( ( ([I ≤ t₂] ∧ K) ∧ ¬luar ∖ udara ) • B₆ ) )</div>
+    <p class="small"><b>Kenapa Otsu saja tidak cukup?</b> Otsu hanya tahu <b>nilai</b> piksel, bukan <b>posisinya</b>. Udara di luar tubuh, ketiak, dan trakea sama gelapnya dengan paru. Jadi sesudah Otsu dipakai aturan posisi/bentuk dari anatomi: paru ada 2, di kiri-kanan tulang belakang, dikelilingi dinding dada yang terang.</p></div>`;
+}
+function maskingLengkap(s) {
+  const M = s.masking; if (!M) return "";
+  const n = M.n, o1 = M.otsu1, o2 = M.otsu2, C = D.config, [x0, x1, y0, y1] = s.toraks.kotak, mid = s.toraks.garis_tengah;
+  const otsuRows = (o, nama) => [
+    ["n(i)", "jumlah piksel bernilai i (tinggi batang histogram)", "histogram", "dihitung langsung dari citra halus (sesudah CLAHE + Gaussian)"],
+    ["N", "jumlah piksel yang dihitung", int(o.N), nama === 1 ? "Otsu 1: seluruh citra" : "Otsu 2: hanya piksel di dalam kotak toraks"],
+    ["w₀ = n₀ / N", "proporsi piksel gelap (≤ t)", `${int(o.n0)} / ${int(o.N)} = <b>${fmt(o.w0, 3)}</b>`, "kelompok yang sangat kecil tidak dianggap pemisahan bagus"],
+    ["w₁ = 1 − w₀", "proporsi piksel terang", fmt(o.w1, 3), ""],
+    ["μ₀ = Σ i·n(i) / n₀", "rata-rata nilai piksel gelap", `${int(o.s0)} / ${int(o.n0)} = <b>${fmt(o.mu0, 1)}</b>`, "jumlahkan nilai semua piksel gelap, bagi banyaknya"],
+    ["μ₁ = Σ i·n(i) / n₁", "rata-rata nilai piksel terang", `${int(o.s1)} / ${int(o.n1)} = <b>${fmt(o.mu1, 1)}</b>`, "sama, untuk piksel terang"],
+    ["(μ₀ − μ₁)²", "kuadrat jarak kedua rata-rata", fmt((o.mu0 - o.mu1) ** 2, 0), "dikuadratkan supaya selalu positif (definisi varians)"],
+    ["σ²_B", "varians ANTAR kelas = varians bila tiap piksel diganti μ kelompoknya", `<b>${fmt(o.sb2, 1)}</b> (σ_B = √ = ${fmt(Math.sqrt(o.sb2), 1)})`, "σ² = varians = simpangan baku DIKUADRATKAN, bukan simpangan baku"],
+    ["σ²_T", "varians semua piksel", fmt(o.sT2, 1), "tetap, tidak bergantung t"],
+    ["σ²_W = σ²_T − σ²_B", "varians DI DALAM kelas", fmt(o.sT2 - o.sb2, 1), "σ²_B terbesar ⇔ σ²_W terkecil: kelompok sejauh mungkin & seseragam mungkin"],
+    ["t*", "batas terpilih", `<b>${o.t}</b>`, "t = 0…255 dicoba semua, ambil σ²_B terbesar (bila seri: t terkecil)"],
+    ["η = σ²_B / σ²_T", "mutu pemisahan 0–1", fmt(o.eta, 3), `${pct(o.eta, 0)} keragaman citra dijelaskan oleh 2 kelompok`]];
+  const ka = M.kupas.per_arah;
+  const udaraTab = M.udara.length ? `<div class="scroll"><table><tr><th>potongan</th><th>luas (px, sesudah erosi)</th><th>kontak tepi (px)</th><th>batas = 1,0·√luas</th><th class="l">keputusan</th></tr>${M.udara.map((r, i) => `<tr><td>${i + 1}</td><td>${int(r.luas)}</td><td>${int(r.kontak)}</td><td>${fmt(r.batas, 1)}</td><td class="l">${esc(r.keputusan)}</td></tr>`).join("")}</table></div>` : "";
+  const kompTab = `<div class="scroll"><table><tr><th>potongan</th><th>luas (px)</th><th>% citra</th><th>pusat y</th><th>pusat x</th><th class="l">sisi</th><th class="l">keputusan</th><th class="l">alasan</th></tr>${M.komponen.map((r, i) => `<tr><td>${i + 1}</td><td>${int(r.luas)}</td><td>${fmt(r.persen, 2)}</td><td>${fmt(r.cy, 0)}</td><td>${fmt(r.cx, 0)}</td><td class="l">${r.sisi}</td><td class="l"><span class="pill ${r.keputusan === "DIPILIH" ? "ok" : "bad"}">${r.keputusan}</span></td><td class="l">${esc(r.alasan)}</td></tr>`).join("")}</table></div>`;
+  const tepiKosong = n.tepi === 0 ? `<p class="small"><span class="pill bad">batasan</span> Cincin tepi T di rontgen ini <b>kosong (0 px)</b>: kotak = seluruh citra dan erosi OpenCV menganggap luar citra = 1, jadi tepi kotak tidak terkikis. Aturan kontak tidak bisa bekerja; hanya kupas tepi (M4) yang membuang udara. Foto terpotong rapat (lihat PANDUAN.md, Batasan).</p>` : "";
+  const sec = (id, judul, rumus, rows, extra = "", open = false) => `<details${open ? " open" : ""}><summary>${id} · ${judul}</summary><div style="display:grid;gap:8px;margin-top:8px"><div class="math">${rumus}</div>${tabelKomp(rows)}${extra}</div></details>`;
+  return `<div class="card"><h3>Masking lengkap M1–M8: rumus, arti setiap komponen, dan alasannya</h3>
+    <p class="small">Setiap masker di bawah dihitung dengan fungsi dan parameter yang <b>sama</b> dengan pipeline (paru/tahap2_segmentasi.py). Angka = rontgen <b>${esc(s.file)}</b>. Klik judul untuk membuka.</p>
+    <div class="scroll"><table><tr><th class="l">Masker</th>${["M1 tubuh", "M2 kotak K", "M3 gelap G", "M4 sesudah kupas D", "M5 tanpa udara A", "M6 closing S", "M7 2 terpilih", "M8 paru akhir"].map((t) => `<th>${t}</th>`).join("")}</tr>
+      <tr><td class="l">piksel = 1</td>${[n.tubuh, n.kotak, n.gelap, n.D, n.A, n.S, n.dua, n.paru].map((v) => `<td>${int(v)}</td>`).join("")}</tr></table></div>
+    ${sec("Otsu 1", "seluruh citra: tubuh vs latar", `σ²_B(t) = w₀·w₁·(μ₀ − μ₁)² pada histogram SELURUH citra → t₁ = ${o1.t}`, otsuRows(o1, 1))}
+    ${sec("Otsu 2", "di dalam kotak toraks: paru vs jaringan", `σ²_B(t) = w₀·w₁·(μ₀ − μ₁)² pada histogram piksel DI DALAM kotak → t₂ = ${o2.t}
+contoh hitung di t*: ${fmt(o2.w0, 3)} · ${fmt(o2.w1, 3)} · (${fmt(o2.mu0, 1)} − ${fmt(o2.mu1, 1)})² = <b>${fmt(o2.sb2, 1)}</b>`, otsuRows(o2, 2),
+      `<p class="small">Otsu 1 dan Otsu 2 memakai rumus yang SAMA; yang beda hanya data masuknya. Otsu 1: latar hitam + paru vs tubuh → memisahkan tubuh dari latar. Otsu 2: latar sudah dibuang oleh kotak → memisahkan paru (udara) vs jaringan/tulang.${o1.t === o2.t ? ` Di rontgen ini t₁ = t₂ = ${o1.t} karena kotak = seluruh citra (foto terpotong rapat).` : ""}</p>`)}
+    ${sec("M1", "Masker tubuh dari Otsu 1", "m₁(x, y) = [ I_halus(x, y) > t₁ ]", [
+      ["I_halus(x, y)", "nilai piksel sesudah CLAHE + Gaussian", "0–255", "histogram jadi dua punuk yang rapi; bintik noise hilang (tahap Afif)"],
+      ["t₁", "ambang Otsu 1", `<b>${o1.t}</b>`, "otomatis dari seluruh citra"],
+      ["&gt;", "terang = 1", `${int(n.tubuh)} px`, "tubuh menyerap sinar-X → putih; latar → hitam"]])}
+    ${sec("M2", "Kotak toraks K dan garis tengah", `P_x(x) = (1/256)·Σ_y m₁(x, y)          P_y(y) = (1/256)·Σ_x m₁(x, y)
+x₀ = min{x : P_x(x) &gt; τ}    x₁ = max{x : P_x(x) &gt; τ}    (y₀, y₁ sama dengan P_y)
+K(x, y) = [x₀ ≤ x ≤ x₁] ∧ [y₀ ≤ y ≤ y₁]
+x_tengah = argmax Ī(x)  untuk x di 35–65% lebar kotak`, [
+      ["P_x, P_y", "proporsi piksel tubuh per kolom / baris (0–1)", `maks ${fmt(M.profil_maks, 2)}`, "proyeksi integral: kolom yang banyak tubuhnya = dada"],
+      ["τ", "batas proporsi", C.PROFILE_THRESHOLD, "kolom dengan &lt; 25% tubuh = latar / lengan tipis; nilai tetap, tidak dilatih"],
+      ["x₀–x₁, y₀–y₁", "kolom/baris pertama dan terakhir yang P &gt; τ", `x ${x0}–${x1}, y ${y0}–${y1} (${M.kupas.lebar}×${M.kupas.tinggi} = ${int(n.kotak)} px)`, "di luar kotak pasti bukan paru"],
+      ["Ī(x)", "rata-rata kecerahan kolom di kotak (dihaluskan 9 kolom)", "", "tulang belakang + mediastinum = pita paling terang"],
+      ["x_tengah", "garis tengah", `<b>${mid}</b> (dicari di ${s.toraks.cari[0]}–${s.toraks.cari[1]})`, "pemisah paru kanan (kiri gambar) dan kiri (kanan gambar), konvensi foto PA"]])}
+    ${sec("M3", "Masker gelap G dari Otsu 2", "G(x, y) = [ I_halus(x, y) ≤ t₂ ] ∧ K(x, y)", [
+      ["t₂", "ambang Otsu 2", `<b>${o2.t}</b>`, `dari histogram ${int(o2.N)} piksel di dalam kotak saja`],
+      ["≤", "gelap = 1", `${int(n.gelap)} px, ${int(n.potongan_gelap)} potongan`, "paru berisi udara → sinar-X tembus → gelap"],
+      ["∧ K", "hanya di dalam kotak", "", "di luar kotak dipaksa 0"]],
+      `<p class="small">Masalah G: isinya bukan hanya paru, tetapi juga udara di samping tubuh, ketiak, leher, trakea. M4–M7 membersihkannya.</p>`)}
+    ${sec("M4", "Kupas tepi: buang gelap yang tersambung lurus ke tepi kotak", `run(x, y) = Π dari tepi sampai (x, y) G′      (1·1·1·0 = 0: berhenti di piksel terang pertama)
+L = Σ run  (panjang lintasan gelap dari tepi)
+luar = G ∧ ⋁_{4 arah} [ run = 1 ∧ L ≤ L_max ]
+D = G ∧ ¬luar`, [
+      ["G′", `G dengan bingkai ${C.KUPAS_BINGKAI} px paling luar kotak dipaksa 1 (gelap)`, `${C.KUPAS_BINGKAI} px`, "garis/label putih tipis di pinggir foto tidak boleh menghentikan kupas"],
+      ["run (Π)", "1 selama semua piksel dari tepi sampai titik itu gelap", "", "sekali bertemu terang (dinding dada), sisanya terlindung"],
+      ["L_max kiri/kanan", "batas panjang dari kiri & kanan", `tanpa batas (${M.kupas.lebar} px)`, "di kiri/kanan paru selalu dilindungi dinding dada + lengan yang terang"],
+      ["L_max atas/bawah", "batas panjang dari atas & bawah", `${pct(C.KUPAS_MAKS_ATAS_BAWAH, 0)} × ${M.kupas.tinggi} = ${fmt(M.kupas.lmax_ab, 1)} px`, "puncak paru bisa menyentuh tepi atas foto; lintasan lebih panjang dianggap paru"],
+      ["⋁ 4 arah", "luar bila terkupas dari salah satu arah", `kiri ${int(ka.kiri)} · kanan ${int(ka.kanan)} · atas ${int(ka.atas)} · bawah ${int(ka.bawah)}`, "udara bisa datang dari sisi mana saja (satu piksel bisa terkupas dari 2 arah)"],
+      ["D", "gelap yang tersisa", `${int(n.gelap)} − ${int(n.luar)} = <b>${int(n.D)}</b> px`, ""]])}
+    ${sec("M5", "Buang udara luar yang tersisa (aturan kontak tepi)", `E = D ⊖ B₃                         erosi dengan cakram radius ${C.ERODE_RADIUS}
+E = C₁ ∪ C₂ ∪ …                    komponen terhubung 8 tetangga
+T = K ∧ ¬(K ⊖ kotak 5×5)           cincin tepi kotak selebar 2 px
+C_k udara luar ⇔ |C_k ∧ T| &gt; ${fmt(C.AIR_CONTACT_RATIO, 1)} · √|C_k|
+A = ( ⋃_{kandidat} C_k ⊕ B₃ ) ∧ D   bentuk dikembalikan`, [
+      ["B₃", `cakram radius ${C.ERODE_RADIUS} px (7×7)`, `r = ${C.ERODE_RADIUS}`, "memutus jembatan tipis (≤ 6 px) antara paru dan udara luar"],
+      ["E", "D sesudah erosi", `${int(n.erosi)} px, ${int(n.potongan_erosi)} potongan`, "keputusan dibuat per potongan, bukan per piksel"],
+      ["T", "cincin tepi kotak", `${int(n.tepi)} px`, "tempat udara luar menempel"],
+      ["|C_k ∧ T| (kontak)", "berapa piksel potongan menempel di cincin tepi", "tabel di bawah", "udara luar menempel PANJANG di tepi; paru paling-paling menyentuh sedikit"],
+      ["√|C_k|", "akar luas = sisi persegi yang luasnya sama", "", "kontak = PANJANG (px), luas = px²; dibandingkan dengan √luas supaya satuannya sama"],
+      [fmt(C.AIR_CONTACT_RATIO, 1), "rasio batas", "", "kontak lebih panjang dari satu sisi 'persegi setara' = pita yang menempel di tepi"],
+      ["|C_k| &lt; 20", "potongan sangat kecil", "diabaikan", "bintik noise, ikut hilang"],
+      ["⊕ B₃ lalu ∧ D", "potongan kandidat dikembalikan ke bentuk semula", `A = <b>${int(n.A)}</b> px`, "erosi hanya alat pemisah; bentuk asli dikembalikan dengan dilasi cakram yang sama, dibatasi D"]],
+      udaraTab + tepiKosong)}
+    ${sec("M6", "Closing: sambung paru yang terpotong bayangan iga", `S = (A • B₆) ∧ K = ((A ⊕ B₆) ⊖ B₆) ∧ K`, [
+      ["B₆", `cakram radius ${C.CLOSE_RADIUS} px (13×13)`, `r = ${C.CLOSE_RADIUS}`, "celah ≤ ~12 px ditutup; 6 px di citra 256 ≈ 1 cm ≈ tebal bayangan iga"],
+      ["⊕ lalu ⊖", "dilasi menutup celah, erosi mengembalikan tepi luar", `${int(n.A)} → ${int(n.S)} px, ${int(n.potongan_closing)} potongan`, "closing tidak memperbesar bentuk luar, hanya mengisi celah & lekukan sempit"],
+      ["∧ K", "tetap di dalam kotak", "", ""]])}
+    ${sec("M7", "Pilih 1 potongan terbesar di setiap sisi garis tengah", `paru_sisi = argmax_k |C_k|   dengan syarat
+  |C_k| ≥ ${pct(C.MIN_LUNG_FRACTION, 0)} · 256² = ${int(C.MIN_LUNG_FRACTION * 65536)} px
+  ${pct(C.LUNG_Y_RANGE[0], 0)} ≤ ȳ_k / 256 ≤ ${pct(C.LUNG_Y_RANGE[1], 0)}
+  sisi = kanan pasien bila x̄_k &lt; x_tengah (${mid}), selainnya kiri pasien`, [
+      ["|C_k| ≥ 3%", "luas minimal satu paru", `≥ ${int(C.MIN_LUNG_FRACTION * 65536)} px`, "paru dewasa jauh lebih besar; potongan kecil = trakea, bayangan, sisa udara"],
+      ["ȳ_k", "pusat vertikal potongan", `${fmt(C.LUNG_Y_RANGE[0] * 256, 1)} – ${fmt(C.LUNG_Y_RANGE[1] * 256, 1)}`, "pusat paru tidak di leher (atas) atau perut (bawah)"],
+      ["x̄_k &lt; x_tengah", "kiri gambar = paru KANAN pasien", `x_tengah = ${mid}`, "konvensi foto PA: pasien menghadap kita"],
+      ["argmax", "ambil yang TERBESAR per sisi", `${int(n.dua)} px`, "paru = ruang gelap terbesar di setiap sisi dada; sisanya dibuang"]], kompTab)}
+    ${sec("M8", "Isi lubang dan QC", `paru = isi(kanan) ∨ isi(kiri)
+QC lolos ⇔ [2 paru] ∧ [ ${pct(C.LUNG_AREA_RANGE[0], 0)} ≤ |paru| / 256² ≤ ${pct(C.LUNG_AREA_RANGE[1], 0)} ]`, [
+      ["isi(·)", "latar yang terkurung (tidak tersambung ke tepi) dijadikan 1", `+${int(n.paru - n.dua)} px`, "bercak TB terang DI DALAM paru lolos Otsu sebagai 'terang' → lubang. Harus ikut dihitung: justru itu tanda penyakitnya"],
+      ["|paru| / 256²", "luas paru dibanding citra", pct(s.luas), "&lt; 8% = segmentasi pecah; &gt; 55% = udara luar ikut"],
+      ["QC", "lolos / gagal", `<span class="pill ${s.ok ? "ok" : "bad"}">${s.ok ? "lolos" : esc(s.alasan)}</span>`, "citra gagal QC tidak dipakai latih/uji (dilaporkan per kelas)"]])}
+  </div>`;
+}
+
 function renderRidlo(el) {
   const s = S(); defaultPx();
   const [x0, x1, y0, y1] = s.toraks.kotak, inBox = (i) => { const x = i % N, y = i / N | 0; return x >= x0 && x <= x1 && y >= y0 && y <= y1; };
@@ -688,7 +802,7 @@ function renderRidlo(el) {
     "Otsu dipakai dua kali: pertama untuk menemukan tubuh dan <b>batas toraks</b> (kotak kuning), kedua di dalam kotak untuk menemukan paru.",
     "Udara dan jaringan lunak di luar dinding dada juga gelap. Kita <b>mengupas dari pinggir</b>: berjalan dari tepi kotak ke dalam, semua yang gelap sebelum menabrak tulang iga dibuang. Paru ada di balik iga, jadi aman.",
     "Pilih satu potongan gelap terbesar di kiri dan kanan garis tengah (tulang belakang), lalu lubang di dalamnya ditutup. Bercak TB yang putih tetap ikut dihitung sebagai paru.",
-    "Kalau hasilnya tidak masuk akal (bukan 2 paru atau luasnya aneh), foto itu <b>tidak dipakai</b>. Jumlahnya dicatat per kelas."]) +
+    "Kalau hasilnya tidak masuk akal (bukan 2 paru atau luasnya aneh), foto itu <b>tidak dipakai</b>. Jumlahnya dicatat per kelas."]) + dasarRidlo(s) +
   `<div class="card"><div class="row" style="justify-content:space-between"><h3>Animasi Otsu: geser t, lihat piksel mana yang dianggap gelap</h3>
     <div class="seg" style="border-color:var(--line)"><button type="button" id="om1" class="${state.otsuMode === 1 ? "on" : ""}">Otsu 1 · seluruh citra</button><button type="button" id="om2" class="${state.otsuMode === 2 ? "on" : ""}">Otsu 2 · dalam kotak toraks</button></div></div>
     <div class="grid2">${film("cvOtsu", "geser t di kanan", "", leg([["box", "rgb(40,120,255)", "piksel ≤ t (kelas 0, gelap)"], ["box", "#3a3f55", "di luar kotak (Otsu 2)"], ["rg", "#ffd34d", "kotak toraks"]]))}
@@ -706,6 +820,7 @@ function renderRidlo(el) {
   <div class="card"><h3>Langkah demi langkah sampai masker paru</h3>
     <div class="steps" id="rsteps"></div>
     <div class="grid2">${film("cvStep", "")}<div style="display:grid;gap:8px;align-content:start;min-width:0"><div id="stepTxt"></div><div class="legend" id="stepLeg"></div></div></div></div>
+  ${maskingLengkap(s)}
   <div class="card"><h3>Perbandingan: citra awal · hasil Otsu · masker akhir</h3>
     <div class="grid3">${film("cmp1", "citra halus (input Otsu)")}${film("cmp2", "Otsu 2: piksel ≤ " + s.otsu2.t)}${film("cmp3", "masker akhir paru")}</div>
     ${leg([["rg", "#ff4d6d", "titik yang diklik (matriks di bawah)"]])}
