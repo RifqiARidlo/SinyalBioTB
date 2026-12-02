@@ -38,6 +38,7 @@ BAB = ["0 · Peta besar", "1 · Data & pHash (Mia)", "2 · Citra = sinyal (Afif)
        "7 · Morfologi & pilih 2 paru (Ridlo)", "8 · Isi lubang & QC (Ridlo)", "9 · 12 fitur satu per satu (Arya)",
        "10 · Logistic regression (Wuli)", "11 · Evaluasi (Bryan)"]
 BAB.insert(9, "8b · Kenapa masker begini? batas bawah, potongan dibuang (Ridlo)")
+BAB.insert(5, "4b · Masking lengkap: rumus per komponen & alasan (Ridlo)")
 
 CSS = """<style>
 .bl-k{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:6px 0 16px}
@@ -1247,6 +1248,158 @@ Yang mengalir ke tahap berikutnya:
 
 
 # ================================================================ BAB 5 · KOTAK TORAKS
+def _tabel_komponen(baris: list[tuple[str, str, str, str]]) -> None:
+    """Tabel 'komponen rumus': simbol | arti | nilai di rontgen ini | alasan & dari mana."""
+    st.markdown("| Komponen | Arti | Nilai di rontgen ini | Alasan / dari mana |\n|---|---|---|---|\n"
+                + "\n".join(f"| {a} | {b} | {v} | {r} |" for a, b, v, r in baris))
+
+
+def bab_masking(c) -> None:
+    f, pc, seg = c.f, c.pc, c.seg
+    bt = seg["toraks"]
+    o1, o2 = bt["otsu"], seg["otsu"]
+    t1, t2 = o1["t"], o2["t"]
+    x0, x1, y0, y1 = bt["kotak"]
+    lebar, tinggi = x1 - x0 + 1, y1 - y0 + 1
+    mid = bt["garis_tengah"]
+    NN = N * N
+    st.subheader("Masking lengkap: setiap masker, rumusnya, komponennya, dan alasannya")
+    st.markdown("**Masker** = matriks 256×256 berisi 0/1, sama besar dengan citra. 1 = piksel ikut, 0 = tidak. "
+                "Semua langkah masking hanyalah operasi pada matriks 0/1 ini. Rumus dasarnya cuma 4 jenis:")
+    st.markdown("""
+| Jenis operasi | Simbol | Arti pada setiap piksel | Dasar |
+|---|---|---|---|
+| Ambang (*threshold*) | [ I ≤ t ] | 1 bila nilai piksel ≤ t, selain itu 0 | Otsu (1979): t dipilih otomatis |
+| Logika himpunan | ∧ (DAN), ∨ (ATAU), ¬ (BUKAN) | ∧: 1 bila dua-duanya 1. ¬: 0 ↔ 1 dibalik | aljabar Boole / teori himpunan |
+| Morfologi | ⊖ erosi, ⊕ dilasi, • closing | erosi: 1 bila SEMUA tetangga dalam cakram 1. Dilasi: 1 bila ADA tetangga 1 | Serra (1982), Gonzalez & Woods bab 9 |
+| Komponen terhubung | C₁, C₂, … | piksel 1 yang saling bersentuhan (8 arah) diberi nomor yang sama | Rosenfeld & Pfaltz (1966) |
+""")
+    _why("Kenapa tidak cukup Otsu saja? Otsu hanya tahu NILAI piksel, bukan POSISI. Udara di luar tubuh, ketiak, dan trakea sama gelapnya "
+         "dengan paru. Jadi sesudah Otsu dipakai aturan posisi/bentuk (kotak, kupas tepi, udara luar, closing, pilih per sisi, isi lubang) "
+         "yang memakai pengetahuan anatomi: paru ada 2, di kiri-kanan tulang belakang, dikelilingi dinding dada yang terang.")
+
+    # ---- hitung ulang semua masker
+    tubuh = c.hl > t1
+    K = seg["kotak"]
+    G = (c.hl <= t2) & K
+    kr = _kupas_rinci(G, bt["kotak"])
+    luar = kupas_tepi(G, bt["kotak"])
+    ku = _komponen_udara(seg, luar)
+    D = ku["gelap_dalam"]
+    labc, nc = _label(seg["tersambung"])
+    kp = _komponen_paru(seg)
+    langkah = [("M1 tubuh", tubuh), ("M2 kotak K", K), ("M3 gelap G", G), ("M4 sesudah kupas D", D),
+               ("M5 tanpa udara A", seg["tanpa_udara"]), ("M6 closing S", seg["tersambung"]),
+               ("M7 2 terpilih", seg["dua_terbesar"]), ("M8 paru akhir", seg["paru"])]
+    fig, axs = _fig(8, 12, 2.1)
+    for ax, (judul, m) in zip(axs, langkah):
+        ax.imshow(m, cmap="gray", vmin=0, vmax=1, interpolation="nearest")
+        ax.set_title(f"{judul}\n{f(int(m.sum()), 0)} px", fontsize=7.5)
+        ax.axis("off")
+    _show(fig)
+    _cek(np.array_equal(G, seg["gelap"]) and np.array_equal(ku["tanpa_udara"], seg["tanpa_udara"]),
+         "M3 dan M5 hitungan ulang = masker pipeline")
+
+    # ---- M1
+    _step("M1", "Masker tubuh dari Otsu 1")
+    st.latex(r"m_1(x,y) = \big[\,I_{\text{halus}}(x,y) > t_1\,\big]")
+    _tabel_komponen([
+        ("I_halus(x, y)", "nilai piksel citra sesudah CLAHE + Gaussian", "0–255", "Otsu butuh histogram dua punuk yang rapi; CLAHE menajamkan kontras, Gaussian membuang bintik (bab 3)"),
+        ("t₁", "ambang Otsu 1", f"<b>{t1}</b>", f"argmax σ²_B di histogram SELURUH citra ({f(NN, 0)} px). w₀ = {f(o1['w0'], 3)}, μ₀ = {f(o1['mu0'], 1)}, μ₁ = {f(o1['mu1'], 1)}"),
+        ("> (lebih besar)", "terang = 1", f"{f(int(tubuh.sum()), 0)} px = 1", "di rontgen, tubuh (tulang, otot, jantung) menyerap sinar-X → putih; latar tanpa tubuh → hitam"),
+    ])
+    # ---- M2
+    _step("M2", "Kotak toraks K dan garis tengah")
+    st.latex(r"P_x(x)=\frac{1}{256}\sum_{y} m_1(x,y),\quad x_0=\min\{x: P_x(x)>\tau\},\quad x_1=\max\{x: P_x(x)>\tau\}")
+    st.latex(r"K(x,y) = [\,x_0\le x\le x_1\,]\wedge[\,y_0\le y\le y_1\,],\qquad x_{\text{tengah}}=\arg\max_{x}\ \bar{I}(x)")
+    _tabel_komponen([
+        ("P_x(x)", "proporsi piksel tubuh di kolom x (0–1)", f"maks {f(float(bt['profil_kolom'].max()), 2)}", "proyeksi integral: kolom yang banyak tubuhnya = daerah dada"),
+        ("P_y(y)", "proporsi piksel tubuh di baris y", "", "sama, per baris"),
+        ("τ", "batas proporsi", f"{C.PROFILE_THRESHOLD}", "kolom dengan < 25% tubuh dianggap latar/lengan tipis; dipilih tetap, bukan dilatih"),
+        ("x₀, x₁, y₀, y₁", "kolom/baris pertama & terakhir yang P > τ", f"x {x0}–{x1}, y {y0}–{y1} ({lebar}×{tinggi})", "semua yang di luar kotak pasti bukan paru"),
+        ("Ī(x)", "rata-rata kecerahan kolom di dalam kotak (dihaluskan 9 kolom)", "", "tulang belakang + mediastinum = pita paling terang di tengah"),
+        ("x_tengah", "garis tengah, dicari di 35–65% lebar kotak", f"<b>{mid}</b>", "pemisah paru kanan (kiri gambar) dan paru kiri (kanan gambar), konvensi foto PA"),
+    ])
+    # ---- M3
+    _step("M3", "Masker gelap G dari Otsu 2 (hanya di dalam kotak)")
+    st.latex(r"G(x,y) = \big[\,I_{\text{halus}}(x,y) \le t_2\,\big] \wedge K(x,y)")
+    _tabel_komponen([
+        ("t₂", "ambang Otsu 2", f"<b>{t2}</b>", f"argmax σ²_B di histogram piksel DALAM kotak saja ({f(int(K.sum()), 0)} px); latar hitam sudah dibuang, jadi t₂ membelah paru vs jaringan"),
+        ("≤ (kurang dari sama dengan)", "gelap = 1", f"{f(int(G.sum()), 0)} px", "paru berisi udara → sinar-X tembus → gelap"),
+        ("∧ K", "hanya di dalam kotak", "", "piksel di luar kotak dipaksa 0"),
+    ])
+    st.caption(f"Masalah G: isinya bukan hanya paru, tetapi juga udara di samping tubuh, ketiak, leher, trakea ({f(int(_label(G)[1]), 0)} potongan terpisah). Langkah M4–M7 membersihkannya.")
+    # ---- M4
+    _step("M4", "Kupas tepi: buang gelap yang tersambung lurus ke tepi kotak")
+    st.latex(r"\text{run}_{\leftarrow}(x,y)=\prod_{x'=x_0}^{x} G'(x',y),\qquad L(y)=\sum_x \text{run}_{\leftarrow}(x,y)")
+    st.latex(r"\text{luar} = G \wedge \bigvee_{\text{4 arah}} \big[\text{run}=1 \,\wedge\, L \le L_{\max}\big],\qquad D = G \wedge \neg\,\text{luar}")
+    _tabel_komponen([
+        ("G′", "G dengan bingkai 6 px paling luar kotak dipaksa 1 (gelap)", f"bingkai {C.KUPAS_BINGKAI} px", "garis/label putih tipis di pinggir foto tidak boleh menghentikan kupas"),
+        ("run (∏ hasil kali berjalan)", "1 selama semua piksel dari tepi sampai titik itu gelap; jadi 0 setelah bertemu piksel terang pertama", "", "perkalian 1·1·1·0 = 0: sekali bertemu terang, sisanya terlindung"),
+        ("L", "panjang lintasan gelap dari tepi di baris/kolom itu", "", "dipakai untuk pengaman atas/bawah"),
+        ("L_max kiri/kanan", "batas panjang dari kiri & kanan", f"tanpa batas ({lebar} px)", "di kiri/kanan paru selalu dilindungi dinding dada + lengan yang terang"),
+        ("L_max atas/bawah", "batas panjang dari atas & bawah", f"{C.KUPAS_MAKS_ATAS_BAWAH:.0%} × {tinggi} = {f(C.KUPAS_MAKS_ATAS_BAWAH * tinggi, 1)} px",
+         "puncak paru bisa menyentuh tepi atas foto; lintasan lebih panjang dianggap paru, tidak dikupas"),
+        ("∨ 4 arah", "piksel luar bila terkupas dari salah satu arah", " · ".join(f"{k} {f(int(m.sum()), 0)}" for k, m in kr["arah"].items()), "udara bisa datang dari sisi mana saja"),
+        ("D", "gelap yang tersisa", f"{f(int(G.sum()), 0)} − {f(int(luar.sum()), 0)} = <b>{f(int(D.sum()), 0)}</b> px", ""),
+    ])
+    _cek(np.array_equal(luar, kr["arah"]["kiri"] | kr["arah"]["kanan"] | kr["arah"]["atas"] | kr["arah"]["bawah"]), "gabungan 4 arah = kupas_tepi() pipeline")
+    # ---- M5
+    _step("M5", "Buang udara luar yang masih tersisa (aturan kontak tepi)")
+    st.latex(r"E = D \ominus B_3,\qquad E = C_1 \cup C_2 \cup \dots,\qquad T = K \wedge \neg\,(K \ominus \square_{5\times5})")
+    st.latex(r"C_k \text{ udara luar} \iff \underbrace{|C_k \wedge T|}_{\text{kontak}} > 1{,}0\cdot\sqrt{|C_k|},\qquad A = \Big(\bigcup_{k\,\text{kandidat}} C_k \oplus B_3\Big)\wedge D")
+    tb = ku["tabel"]
+    _tabel_komponen([
+        ("B₃", "cakram radius 3 px (7×7)", f"r = {C.ERODE_RADIUS}", "erosi memutus jembatan tipis (≤ 6 px) antara paru dan udara luar supaya jadi potongan terpisah"),
+        ("E", "D sesudah erosi", f"{f(int(ku['erosi'].sum()), 0)} px", ""),
+        ("C_k", "komponen terhubung 8-tetangga di E", f"{len(tb)} potongan", "keputusan dibuat per potongan, bukan per piksel"),
+        ("T", "cincin tepi kotak selebar 2 px", f"{f(int(ku['tepi'].sum()), 0)} px", "tempat udara luar menempel"),
+        ("|C_k ∧ T| (kontak)", "berapa piksel potongan menempel di cincin tepi", "lihat tabel di bawah", "udara luar menempel PANJANG di tepi; paru paling-paling menyentuh sedikit"),
+        ("√|C_k|", "akar luas potongan = sisi persegi yang luasnya sama", "", "kontak adalah PANJANG (px), luas adalah px², jadi dibandingkan dengan √luas supaya satuannya sama (px)"),
+        ("1,0", "rasio batas", f"{C.AIR_CONTACT_RATIO}", "kontak lebih panjang dari satu sisi 'persegi setara' = pita yang menempel di tepi"),
+        ("|C_k| < 20", "potongan sangat kecil", "diabaikan", "bintik noise, tidak cukup besar untuk dinilai"),
+        ("⊕ B₃ lalu ∧ D", "potongan kandidat dikembalikan ke bentuk semula", f"A = {f(int(seg['tanpa_udara'].sum()), 0)} px", "erosi tadi hanya alat memisah; bentuk asli paru dikembalikan (dilasi dengan cakram yang sama, dibatasi D)"),
+    ])
+    if len(tb):
+        st.dataframe(tb, hide_index=True, width="stretch")
+    if int(ku["tepi"].sum()) == 0:
+        st.info("Cincin tepi T di rontgen ini **kosong** (0 px): kotak = seluruh citra, dan erosi OpenCV menganggap luar citra = 1, "
+                "jadi tepi kotak tidak terkikis. Aturan kontak tidak bisa bekerja; hanya kupas tepi (M4) yang membuang udara. "
+                "Ini batasan foto terpotong rapat (lihat PANDUAN.md bagian Batasan).")
+    # ---- M6
+    _step("M6", "Closing: sambung paru yang terpotong bayangan iga")
+    st.latex(r"S = (A \bullet B_6)\wedge K = \big((A \oplus B_6)\ominus B_6\big)\wedge K")
+    _tabel_komponen([
+        ("B₆", "cakram radius 6 px (13×13)", f"r = {C.CLOSE_RADIUS}", f"celah ≤ ~12 px ditutup. 6 px di citra 256 ≈ 6/256 × ~43 cm ≈ 1 cm, kira-kira tebal bayangan iga"),
+        ("⊕ lalu ⊖", "dilasi melebarkan (celah tertutup), erosi mengembalikan tepi luar", f"{f(int(seg['tanpa_udara'].sum()), 0)} → {f(int(seg['tersambung'].sum()), 0)} px",
+         "closing tidak memperbesar bentuk luar, hanya mengisi celah & lekukan sempit"),
+        ("∧ K", "tetap di dalam kotak", "", ""),
+    ])
+    # ---- M7
+    _step("M7", "Pilih 1 potongan terbesar di setiap sisi garis tengah")
+    st.latex(r"\text{paru}_{\text{sisi}} = \arg\max_{k}\ |C_k| \quad\text{dengan}\quad |C_k|\ge 0{,}03\cdot 256^2,\ \ 0{,}15\le \tfrac{\bar{y}_k}{256}\le 0{,}85,\ \ \text{sisi}=\begin{cases}\text{kanan} & \bar{x}_k < x_{\text{tengah}}\\ \text{kiri} & \text{selainnya}\end{cases}")
+    _tabel_komponen([
+        ("C_k", "potongan sesudah closing", f"{nc} potongan", ""),
+        ("|C_k| ≥ 3%", "luas minimal satu paru", f"≥ {f(C.MIN_LUNG_FRACTION * NN, 0)} px", "paru dewasa jauh lebih besar; potongan kecil = trakea, bayangan, sisa udara"),
+        ("ȳ_k / 256", "letak pusat vertikal", f"{f(C.LUNG_Y_RANGE[0] * N, 1)} ≤ ȳ ≤ {f(C.LUNG_Y_RANGE[1] * N, 1)}", "pusat paru tidak di leher (atas) atau perut (bawah)"),
+        ("x̄_k < x_tengah", "di kiri gambar = paru KANAN pasien", f"x_tengah = {mid}", "konvensi foto PA: pasien menghadap kita"),
+        ("argmax", "ambil yang TERBESAR per sisi", "", "paru = ruang gelap terbesar di setiap sisi dada; sisanya dibuang"),
+    ])
+    st.dataframe(kp["tabel"], hide_index=True, width="stretch")
+    # ---- M8
+    _step("M8", "Isi lubang dan QC")
+    st.latex(r"\text{paru} = \text{isi}(\text{kanan}) \vee \text{isi}(\text{kiri}),\qquad \text{QC} = [\text{2 paru}] \wedge \Big[0{,}08 \le \tfrac{|\text{paru}|}{256^2} \le 0{,}55\Big]")
+    _tabel_komponen([
+        ("isi(·)", "latar yang terkurung (tidak tersambung ke tepi) dijadikan 1", f"+{f(int(seg['paru'].sum() - seg['dua_terbesar'].sum()), 0)} px",
+         "bercak TB terang DI DALAM paru lolos Otsu sebagai 'terang' → jadi lubang. Harus ikut dihitung, justru itu tanda penyakitnya"),
+        ("|paru| / 256²", "luas paru dibanding citra", pc(seg["luas_paru"]), "< 8% = segmentasi pecah; > 55% = udara luar ikut"),
+        ("QC", "lolos / gagal", "✔ lolos" if seg["ok"] else f"✘ {seg['alasan']}", "citra gagal QC tidak dipakai latih/uji (dilaporkan per kelas)"),
+    ])
+    _step("Σ", "Aliran jumlah piksel dari M3 sampai paru akhir")
+    st.dataframe(pd.DataFrame({"masker": [n for n, _ in langkah[2:]], "piksel = 1": [int(m.sum()) for _, m in langkah[2:]]}),
+                 hide_index=True, width="stretch")
+
+
 def bab_kotak(c) -> None:
     f, seg = c.f, c.seg
     X, Y = c.X, c.Y
@@ -1930,6 +2083,11 @@ DASAR = [
      f"s = skor model; n₁, n₀ = jumlah TB dan Normal; selang 95% = persentil 2,5 & 97,5 dari {C.N_BOOTSTRAP} sampel bootstrap.",
      "Mann & Whitney (1947); Hanley & McNeil (1982) <i>Radiology</i> 143:29–36; Efron (1979) bootstrap."),
 ]
+DASAR.insert(5, ("Masker = matriks 0/1. Semua masking = ambang Otsu + logika himpunan (∧ ∨ ¬) + morfologi (erosi, dilasi, closing) "
+                   "+ komponen terhubung, dipandu pengetahuan anatomi: 2 paru, kiri-kanan tulang belakang, dikelilingi dinding dada terang.",
+                   [r"\text{paru} = \text{isi}\Big(\arg\max_{\text{sisi}}\big(\big((([I\le t_2]\wedge K)\wedge\neg\,\text{luar})\setminus\text{udara}\big)\bullet B_6\big)\Big)"],
+                   "I = citra halus; t₂ = Otsu 2; K = kotak toraks; luar = kupas tepi; udara = aturan kontak tepi; • = closing; isi = isi lubang.",
+                   "Otsu (1979); Serra (1982) morfologi matematis; Rosenfeld & Pfaltz (1966) komponen terhubung; Gonzalez & Woods bab 9–10."))
 
 
 def _dasar(i: int) -> None:
@@ -1956,6 +2114,6 @@ def tampilkan(A, r, model, THR, STAT, SKOR, R, P, X, Y, H, nama, bagian, hasil_d
     c.pre, c.seg, c.ex = r["pre"], r["seg"], r["extra"]
     c.gray, c.sq = A["gray"], A["sq"]
     c.rs, c.cl, c.hl = c.pre["resize"], c.pre["clahe"], c.pre["halus"]
-    fungsi = [bab_peta, bab_data, bab_sinyal, bab_praproses, bab_otsu, bab_kotak, bab_kupas, bab_morfologi, bab_qc, bab_kenapa, bab_fitur, bab_lr, bab_eval]
+    fungsi = [bab_peta, bab_data, bab_sinyal, bab_praproses, bab_otsu, bab_masking, bab_kotak, bab_kupas, bab_morfologi, bab_qc, bab_kenapa, bab_fitur, bab_lr, bab_eval]
     _dasar(BAB.index(bab))
     fungsi[BAB.index(bab)](c)

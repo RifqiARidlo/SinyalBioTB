@@ -110,6 +110,7 @@ Pipeline tidak diubah.
 | 2 Sinyal (Afif) | profil 1 baris piksel + garis t Otsu, histogram, spektrum FFT (Gaussian = filter lolos-rendah, teori vs terukur), konvolusi 1D |
 | 3 CLAHE & Gaussian (Afif) | histogram petak → clip → CDF → LUT, interpolasi 4 petak, Gaussian 13×13 bobot × piksel, bukti tanpa Gaussian |
 | 4 Otsu (Ridlo) | data masuk, histogram, kurva w₀ w₁ μ₀ μ₁, σ²_B dan σ²_W, tabel calon t, hitung tangan di t*, η, keputusan per piksel, sensitivitas t, latihan matriks 4×4 yang bisa diubah |
+| 4b Masking lengkap (Ridlo) | 8 masker M1–M8 berurutan; tiap masker: rumus, tabel komponen (arti, nilai di rontgen ini, alasan/dari mana), tabel potongan, aliran jumlah piksel |
 | 5 Kotak toraks (Ridlo) | profil kolom/baris + batas 25%, garis tengah dari kolom paling terang |
 | 6 Kupas tepi (Ridlo) | 4 arah kupas berwarna, contoh 1 baris (cumprod), tabel setiap potongan: luas, kontak tepi, keputusan udara/kandidat |
 | 7 Morfologi (Ridlo) | kuas lingkaran, dilasi → erosi, zoom celah yang ditutup, tabel potongan: luas, pusat, sisi, dipilih/dibuang |
@@ -125,7 +126,7 @@ Segmentasi hanya memakai kecerahan + aturan bentuk, jadi ada kasus yang memang t
 
 | Batasan | Penyebab | Contoh | Akibat |
 |---|---|---|---|
-| Foto terpotong rapat | tubuh mengisi seluruh foto, Otsu 1 tidak menemukan latar | `Tuberculosis-434.png` | kotak toraks = seluruh citra, Otsu 2 sama dengan Otsu 1 (t₂ = t₁) |
+| Foto terpotong rapat | tubuh mengisi seluruh foto, Otsu 1 tidak menemukan latar | `Tuberculosis-434.png` | kotak toraks = seluruh citra, Otsu 2 sama dengan Otsu 1 (t₂ = t₁); cincin tepi kotak kosong (erosi OpenCV menganggap luar citra = 1), jadi aturan kontak udara luar tidak bisa bekerja, hanya kupas tepi |
 | Paru menyentuh tepi kiri/kanan foto | kupas tepi berjalan ke dalam selama piksel gelap; dari kiri/kanan panjangnya tidak dibatasi, dan dinding dada yang biasanya menghentikannya tidak terlihat | `Tuberculosis-434.png` (paru kiri bawah) | bagian paru itu ikut dibuang sebagai "udara luar", batasnya lurus mendatar |
 | Paru di balik diafragma/jantung | bayangan hati, diafragma, jantung terang (> t₂) | hampir semua foto | sudut bawah belakang paru tidak masuk masker |
 | Foto portable AP | kontras rendah, posisi miring | sebagian FP di data uji | segmentasi berisik, skor bisa naik |

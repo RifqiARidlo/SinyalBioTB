@@ -729,6 +729,7 @@ with tabs[2]:
     import belajar  # noqa: E402
     _kp = belajar._komponen_paru(seg)
     _dibuang = _kp["tabel"][_kp["tabel"]["keputusan"] == "dibuang"]
+    st.caption("Rumus lengkap setiap masker (M1–M8), arti tiap komponen, dan alasannya: tab 📚 Belajar mendalam → bab 4b Masking lengkap.")
     with st.expander(f"Dasar keputusan setiap gambar di atas: kenapa ada yang dibuang? ({len(_dibuang)} potongan abu-abu di langkah 4)", expanded=True):
         st.markdown(
             f"1. **Otsu 2 (biru)**: masker dibuat dari **kecerahan**. Piksel halus ≤ t₂ = {o2['t']} di dalam kotak toraks = gelap = berisi udara. "
