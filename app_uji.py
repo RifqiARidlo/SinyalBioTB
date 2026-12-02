@@ -41,7 +41,7 @@ PINK, BLUE, NBLUE, GOOD, WARN = "#e8407f", "#3d5afe", "#2f6bf0", "#3fd3a3", "#f2
 KANAN, KIRI = (80, 80, 235), (235, 140, 50)
 BG, FG, GRID = "#131937", "#c9cff0", "#323a68"
 
-st.set_page_config(page_title="Deteksi TB · Paru", page_icon="🫁", layout="wide")
+st.set_page_config(page_title="TBChestXray", page_icon="🫁", layout="wide")
 st.markdown("""<style>
 .vonis{border-radius:14px;padding:18px 20px;color:#fff;min-height:140px;display:flex;flex-direction:column;justify-content:center;gap:6px}
 .vonis .v1{font-size:1.9rem;font-weight:800;line-height:1.1}
@@ -278,7 +278,7 @@ STT = STAT.set_index("fitur")
 
 # ---------------------------------------------------------------- sidebar
 with st.sidebar:
-    st.title("🫁 Deteksi TB · Paru")
+    st.title("🫁 TBChestXray")
     st.caption("Otsu + 12 fitur + Logistic Regression. **Alat belajar, bukan alat diagnosis.**")
     if HASIL.name == "hasil_uji":
         st.warning("Model dari data SINTETIS: angkanya tidak bermakna medis.")
@@ -306,7 +306,8 @@ with st.sidebar:
     st.caption(f"Demo lengkap untuk 2 contoh: `{(HASIL / 'demo_paru.html')}` (menu 1).")
 
 # ---------------------------------------------------------------- unggah
-st.title("Deteksi TB dari rontgen dada: langkah demi langkah")
+st.title("TBChestXray · aplikasi uji")
+st.caption("Deteksi TB dari rontgen dada, langkah demi langkah.")
 up = st.file_uploader("Tarik dan lepas (drag-and-drop) satu citra rontgen dada di sini", type=["png", "jpg", "jpeg", "bmp"], key="upload")
 data, nama, label = None, None, None
 if up is not None:

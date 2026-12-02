@@ -3,7 +3,7 @@ setlocal EnableExtensions
 chcp 65001 >nul
 set "PYTHONUTF8=1"
 set "PYTHONIOENCODING=utf-8"
-title Mengolah Citra Paru - Deteksi TB
+title TBChestXray
 cd /d "%~dp0"
 
 rem  Pertama kali: siapkan Python + library (sekali saja).
@@ -16,13 +16,15 @@ if errorlevel 1 (
 :menu
 cls
 echo ==============================================================
-echo   MENGOLAH CITRA, MENGEKSTRAK FITUR UNTUK PARU
+echo   TBChestXray
 echo   Deteksi TB: Otsu + 12 fitur + Logistic Regression
 echo   alat belajar, bukan alat diagnosis
 echo ==============================================================
 echo.
-echo   1. Buka demo semua tahap (Mia, Afif, Ridlo, Arya, Wuli, Bryan)
-echo   2. Buka aplikasi uji (drag-and-drop rontgen dari data_uji_holdout)
+echo   1. TBChestXray demo     : halaman HTML statis, 2 contoh (TB ^& Normal) sudah dihitung,
+echo                             6 tahap per orang. Tanpa server, bisa dibagikan.
+echo   2. TBChestXray aplikasi : Streamlit interaktif, rontgen APA SAJA diproses langsung,
+echo                             ada tab Belajar mendalam. Perlu server lokal (localhost:8501).
 echo   3. Jalankan pipeline penuh dengan dataset asli (sekitar 1-3 menit)
 echo   4. Uji instalasi dengan data sintetis (sekitar 30 detik)
 echo   5. Bungkus folder ini menjadi ZIP untuk dibagikan

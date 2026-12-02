@@ -19,8 +19,8 @@ Hasil di data uji (806 citra, tidak dipakai melatih): AUC 0,950, akurasi 88,5%, 
 
 1. Instal Python 3.11 (centang *Add to PATH*).
 2. Klik dua kali `MULAI.bat`:
-   - menu 1: demo HTML semua tahap (`hasil/demo_paru.html`)
-   - menu 2: aplikasi Streamlit (`app_uji.py`) di http://localhost:8501
+   - menu 1: TBChestXray demo, HTML statis semua tahap (`hasil/demo_paru.html`)
+   - menu 2: TBChestXray aplikasi, Streamlit interaktif (`app_uji.py`) di http://localhost:8501
    - menu 3: jalankan pipeline penuh (butuh dataset)
 
 Dataset: [TB Chest Radiography Database](https://www.kaggle.com/datasets/tawsifurrahman/tuberculosis-tb-chest-xray-dataset), ekstrak ke folder `TB_Chest_Radiography_Database/`. Folder `hasil/` sudah berisi model dan demo, jadi aplikasi bisa dicoba tanpa dataset (unggah rontgen sendiri).

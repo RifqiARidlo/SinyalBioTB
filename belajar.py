@@ -1843,6 +1843,105 @@ def bab_eval(c) -> None:
          "NLM punya kedua kelas; kalau AUC di NLM saja tetap tinggi, model memang melihat paru, bukan ciri rumah sakit.")
 
 
+# ================================================================ dasar & rumus baku (tampil PALING ATAS tiap bab)
+# Urutan sama dengan BAB / daftar fungsi di tampilkan(). Isi: (apa yang mendasari, [rumus LaTeX], arti simbol, sumber baku)
+DASAR = [
+    ("Rantai klasik pengolahan citra: akuisisi → pra-proses → segmentasi → ekstraksi fitur → klasifikasi → evaluasi. "
+     "Setiap tahap adalah fungsi; keluaran satu tahap menjadi masukan tahap berikutnya.",
+     [r"\hat{y} = \mathbf{1}\big[\,p \ge \text{thr}\,\big],\quad p = \sigma\big(g(\,\text{fitur}(\,\text{seg}(\,\text{pra}(\text{citra})))\big)"],
+     "pra = grayscale, resize, CLAHE, Gaussian · seg = Otsu + morfologi · fitur = 12 angka · g = logistic regression · σ = sigmoid.",
+     "Gonzalez & Woods, <i>Digital Image Processing</i> (bab 1: tahap dasar pengolahan citra)."),
+    ("Data latih dan data uji harus <b>terpisah</b>. Gambar kembar (salinan/hasil potong ulang) dideteksi dengan <i>perceptual hash</i>: "
+     "frekuensi rendah DCT menyimpan bentuk global gambar, jadi dua gambar mirip punya bit yang hampir sama.",
+     [r"F(u,v) = \alpha_u\alpha_v\sum_{x=0}^{31}\sum_{y=0}^{31} f(x,y)\cos\frac{(2x+1)u\pi}{64}\cos\frac{(2y+1)v\pi}{64}",
+      r"b_k = \mathbf{1}\big[F_k > \operatorname{median}(F_{8\times 8})\big],\qquad d_H(a,b) = \sum_{k=1}^{64} a_k \oplus b_k"],
+     f"f = citra {C.PHASH_DCT}×{C.PHASH_DCT}; F = koefisien DCT; diambil {C.PHASH_KEEP}×{C.PHASH_KEEP} frekuensi terendah = 64 bit; "
+     f"d_H = jarak Hamming (jumlah bit beda). Kembar bila d_H ≤ {C.HAMMING_MAX}.",
+     "DCT-II: Ahmed, Natarajan & Rao (1974). pHash: Zauner (2010). Pembagian bertingkat (<i>stratified</i>) 80/20."),
+    ("Citra digital = fungsi 2D f(x, y) yang di-<i>sampling</i> (piksel) dan dikuantisasi (0–255). Warna → abu-abu memakai bobot luminans "
+     "karena mata paling peka pada hijau. Resize memakai rata-rata blok (<i>area</i>), yaitu filter lolos-rendah sederhana sebelum <i>downsampling</i>.",
+     [r"Y = 0{,}299\,R + 0{,}587\,G + 0{,}114\,B",
+      r"f_{256}(x,y) = \tfrac{1}{4}\sum_{i=0}^{1}\sum_{j=0}^{1} f_{512}(2x+i,\;2y+j)"],
+     "R, G, B = kanal warna; Y = kecerahan; f₅₁₂ → f₂₅₆ = setiap piksel baru rata-rata blok 2×2.",
+     "ITU-R BT.601 (bobot luminans). Teorema sampling Nyquist–Shannon (alasan dirata-rata dulu sebelum diperkecil)."),
+    ("<b>CLAHE</b>: ekualisasi histogram per petak, dengan histogram dipotong di batas tertentu supaya kontras tidak berlebihan, "
+     "lalu antar-petak diinterpolasi bilinear. <b>Gaussian</b>: konvolusi dengan kernel lonceng untuk meredam noise sebelum Otsu.",
+     [r"s_k = (L-1)\sum_{j=0}^{k} p_{\text{clip}}(j),\qquad \text{batas clip} = \text{clip}\cdot\frac{\text{piksel per petak}}{L}",
+      r"G(x,y) = \frac{1}{2\pi\sigma^2}\,e^{-\frac{x^2+y^2}{2\sigma^2}},\qquad g = f * G"],
+     f"L = 256 level; p_clip = histogram petak setelah dipotong & kelebihannya dibagi rata; clip = {C.CLAHE_CLIP}, petak {C.CLAHE_TILE[0]}×{C.CLAHE_TILE[1]}; "
+     f"σ = {C.SMOOTH_SIGMA} px; * = konvolusi.",
+     "Ekualisasi histogram (Gonzalez & Woods bab 3). CLAHE: Pizer dkk. (1987), Zuiderveld (1994). Filter Gaussian (Gonzalez & Woods bab 3)."),
+    ("Thresholding Otsu: pilih batas t yang membelah histogram menjadi 2 kelas dengan <b>varians antar kelas terbesar</b> "
+     "(sama dengan varians di dalam kelas terkecil). Tidak ada parameter yang disetel; hanya histogram.",
+     [r"w_0(t)=\sum_{i=0}^{t}p(i),\quad \mu_0(t)=\frac{\sum_{i=0}^{t} i\,p(i)}{w_0(t)},\quad w_1 = 1-w_0,\quad \mu_1(t)=\frac{\sum_{i=t+1}^{255} i\,p(i)}{w_1(t)}",
+      r"\sigma_B^2(t) = w_0\,w_1\,(\mu_0-\mu_1)^2,\qquad \sigma_B^2 + \sigma_W^2 = \sigma_T^2,\qquad t^* = \arg\max_t \sigma_B^2(t)"],
+     "p(i) = n(i)/N peluang nilai i; w = proporsi kelas; μ = rata-rata kelas; σ²_B = varians antar kelas (<i>between</i>); "
+     "σ²_W = varians di dalam kelas (<i>within</i>); σ²_T = varians total (tetap).",
+     "Otsu, N. (1979). <i>A threshold selection method from gray-level histograms.</i> IEEE Trans. SMC 9(1):62–66."),
+    ("Proyeksi integral (<i>projection profile</i>): jumlahkan masker tubuh per kolom dan per baris. Kolom/baris yang cukup banyak berisi tubuh "
+     "= daerah toraks. Garis tengah = kolom paling terang (tulang belakang) di tengah kotak.",
+     [r"P_x(x) = \frac{1}{H}\sum_{y} m(x,y),\qquad P_y(y) = \frac{1}{W}\sum_{x} m(x,y)",
+      r"x_0 = \min\{x : P_x(x) > \tau\},\; x_1 = \max\{x : P_x(x) > \tau\},\qquad x_{\text{tengah}} = \arg\max_{x\in[0{,}35,\,0{,}65]} \bar{I}(x)"],
+     f"m = masker tubuh (Otsu 1); τ = {C.PROFILE_THRESHOLD}; Ī(x) = rata-rata kecerahan kolom (dihaluskan 9 kolom) di dalam kotak.",
+     "Analisis proyeksi profil (Gonzalez & Woods, bab representasi & deskripsi); dipakai luas pada segmentasi paru rontgen dada."),
+    ("Analisis konektivitas: daerah gelap yang <b>tersambung ke tepi kotak</b> adalah udara di luar tubuh, bukan paru. "
+     "Erosi memutus jembatan tipis antara paru dan udara luar sebelum komponen diberi label.",
+     [r"A \ominus B = \{\,z \mid (B)_z \subseteq A\,\}\quad\text{(erosi)}",
+      r"\text{udara luar} \iff \text{panjang kontak dengan tepi kotak} > 1{,}0\cdot\sqrt{\text{luas komponen}}"],
+     f"A = masker gelap; B = cakram radius {C.ERODE_RADIUS} px; (B)_z = B digeser ke z. Kupas atas/bawah maks {C.KUPAS_MAKS_ATAS_BAWAH:.0%} tinggi kotak, "
+     f"bingkai {C.KUPAS_BINGKAI} px dianggap gelap.",
+     "Morfologi matematis: Serra (1982), Gonzalez & Woods bab 9. Pelabelan komponen terhubung 8-tetangga (Rosenfeld & Pfaltz, 1966)."),
+    ("Morfologi matematis: <b>closing</b> = dilasi lalu erosi, menutup celah sempit (bayangan iga) tanpa memperbesar bentuk. "
+     "Lalu komponen terhubung diberi label dan dipilih yang terbesar di setiap sisi garis tengah.",
+     [r"A \oplus B = \{\,z \mid (\hat{B})_z \cap A \neq \varnothing\,\},\qquad A \bullet B = (A \oplus B) \ominus B",
+      r"\text{paru}_{\text{sisi}} = \arg\max_{k\,\in\,\text{sisi}} |C_k|,\quad |C_k| \ge 3\%\,N^2,\quad 0{,}15 \le \bar{y}_k / N \le 0{,}85"],
+     f"⊕ = dilasi, ⊖ = erosi, • = closing; B = cakram radius {C.CLOSE_RADIUS} px; C_k = komponen ke-k; |C_k| = luasnya; ȳ_k = pusat baris.",
+     "Serra (1982) <i>Image Analysis and Mathematical Morphology</i>; Gonzalez & Woods bab 9.5 (closing, komponen terhubung)."),
+    ("<b>Isi lubang</b>: latar yang tidak tersambung ke tepi citra adalah lubang, jadi dijadikan paru. "
+     "<b>QC</b> = aturan masuk akal anatomi: harus ada 2 paru dan luasnya wajar.",
+     [r"\text{isi}(A) = A \,\cup\, \big(A^c \setminus \text{komponen } A^c \text{ yang menyentuh tepi}\big)",
+      r"\text{QC lolos} \iff \text{2 paru} \;\wedge\; 0{,}08 \le \frac{|\text{paru}|}{N^2} \le 0{,}55"],
+     "A^c = komplemen (latar); N² = 65.536 piksel.",
+     "Hole filling dengan rekonstruksi morfologis: Soille (2003) <i>Morphological Image Analysis</i>; Gonzalez & Woods bab 9.5.9."),
+    ("Masker akhir adalah hasil berurutan dari aturan bab 4–8. Satu piksel jadi paru hanya bila <b>lolos semua aturan</b>; "
+     "piksel yang hilang bisa dilacak ke aturan pertama yang membuangnya.",
+     [r"\text{paru}(x,y) = [\,I \le t_2\,] \wedge [\text{tidak dikupas}] \wedge [\text{bukan udara luar}] \wedge [\text{di komponen terpilih}] \;(\text{lalu closing + isi lubang})"],
+     "Setiap kurung siku = 1 aturan dari bab 4–8; ∧ = DAN.",
+     "Sama dengan bab 4–8 (Otsu 1979; Serra 1982). Batasan diketahui tercatat di PANDUAN.md bagian <i>Batasan</i>."),
+    ("Fitur statistik orde-1 (median, simpangan baku) dan orde-2 (tekstur GLCM) dari piksel di dalam masker paru, "
+     "setelah dinormalisasi terhadap toraks (z-score) supaya beda kecerahan antar-foto tidak ikut terbaca.",
+     [r"z(x,y) = \frac{I(x,y) - \mu_{\text{toraks}}}{\sigma_{\text{toraks}}},\qquad \text{std} = \sqrt{\tfrac{1}{n}\sum (I-\bar{I})^2}",
+      r"\text{homogen} = \sum_{i,j}\frac{P(i,j)}{1+(i-j)^2},\qquad \text{kasar}(x,y) = \frac{\sqrt{E_{7\times7}[I^2]-E_{7\times7}[I]^2}}{\sigma_{\text{toraks}}}",
+      r"\text{luas} = \frac{|\text{paru}|}{|\text{kotak}|},\qquad \text{asim} = |\,\text{kanan} - \text{kiri}\,|"],
+     f"P(i, j) = GLCM ternormalisasi ({C.GLCM_LEVELS} level, jarak 1 px, 4 arah, dirata-rata); kasar_lokal = persentil ke-90 peta kasar di paru; "
+     f"jendela {C.LOCAL_WIN}×{C.LOCAL_WIN}.",
+     "GLCM & homogenitas: Haralick, Shanmugam & Dinstein (1973) IEEE Trans. SMC 3(6). Statistik orde-1: Gonzalez & Woods bab 11."),
+    ("Logistic regression: kombinasi linear fitur (sudah distandarkan) diubah menjadi peluang dengan sigmoid. "
+     "Bobot dicari dengan meminimalkan <i>log-loss</i> + penalti L2; kelas diberi bobot seimbang.",
+     [r"x'_j = \frac{x_j - \bar{x}_j}{s_j},\qquad s = b + \sum_{j=1}^{12} w_j\,x'_j,\qquad p = \frac{1}{1+e^{-s}}",
+      r"J(w,b) = \frac{1}{2}\lVert w\rVert^2 + C\sum_{n} c_{y_n}\Big[-y_n\ln p_n - (1-y_n)\ln(1-p_n)\Big],\qquad c_k = \frac{N}{2\,N_k}"],
+     f"x̄, s = rata-rata & sd fitur di data latih; C = {C.LR_C}; c_k = bobot kelas <i>balanced</i>; "
+     f"threshold dipilih di data latih supaya sensitivitas ≥ {C.TARGET_SENSITIVITY:.0%}.",
+     "Cox (1958) regresi logistik; Hastie, Tibshirani & Friedman <i>Elements of Statistical Learning</i> bab 4.4; scikit-learn (lbfgs)."),
+    ("Kinerja diukur di data uji yang tidak pernah dilihat saat latihan. AUC = peluang skor TB acak lebih tinggi dari skor Normal acak "
+     "(setara uji Mann–Whitney). Ketidakpastian diukur dengan bootstrap.",
+     [r"\text{AUC} = \frac{1}{n_1 n_0}\sum_{i\in TB}\sum_{j\in N}\Big(\mathbf{1}[s_i > s_j] + \tfrac{1}{2}\mathbf{1}[s_i = s_j]\Big)",
+      r"\text{sensitivitas} = \frac{TP}{TP+FN},\quad \text{spesifisitas} = \frac{TN}{TN+FP},\quad \text{akurasi} = \frac{TP+TN}{n}"],
+     f"s = skor model; n₁, n₀ = jumlah TB dan Normal; selang 95% = persentil 2,5 & 97,5 dari {C.N_BOOTSTRAP} sampel bootstrap.",
+     "Mann & Whitney (1947); Hanley & McNeil (1982) <i>Radiology</i> 143:29–36; Efron (1979) bootstrap."),
+]
+
+
+def _dasar(i: int) -> None:
+    dasar, rumus, simbol, sumber = DASAR[i]
+    with st.container(border=True):
+        st.markdown(f'<b style="color:#9fb0ff;letter-spacing:.08em">📐 DASAR & RUMUS BAKU</b><br>{dasar}', unsafe_allow_html=True)
+        for r_ in rumus:
+            st.latex(r_)
+        st.markdown(f'<div style="font-size:.85rem;color:#c9cff0">{simbol}<br><span style="color:#9aa5c8">📚 {sumber}</span></div>',
+                    unsafe_allow_html=True)
+
+
 # ================================================================ pintu masuk
 def tampilkan(A, r, model, THR, STAT, SKOR, R, P, X, Y, H, nama, bagian, hasil_dir: Path, root: Path) -> None:
     st.markdown(CSS, unsafe_allow_html=True)
@@ -1858,4 +1957,5 @@ def tampilkan(A, r, model, THR, STAT, SKOR, R, P, X, Y, H, nama, bagian, hasil_d
     c.gray, c.sq = A["gray"], A["sq"]
     c.rs, c.cl, c.hl = c.pre["resize"], c.pre["clahe"], c.pre["halus"]
     fungsi = [bab_peta, bab_data, bab_sinyal, bab_praproses, bab_otsu, bab_kotak, bab_kupas, bab_morfologi, bab_qc, bab_kenapa, bab_fitur, bab_lr, bab_eval]
+    _dasar(BAB.index(bab))
     fungsi[BAB.index(bab)](c)

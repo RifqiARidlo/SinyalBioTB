@@ -1,4 +1,13 @@
-# Mengolah Citra Mengekstrak Fitur untuk Paru
+# TBChestXray
+
+Mengolah citra, mengekstrak fitur untuk paru. Dua pintu masuk, dua-duanya bernama **TBChestXray**:
+
+| Menu `MULAI.bat` | Apa | Kapan dipakai |
+|---|---|---|
+| 1 · TBChestXray demo | `hasil/demo_paru.html`: halaman HTML statis, 2 contoh (TB & Normal) sudah dihitung pipeline, dibagi per orang | presentasi, dibagikan tanpa Python |
+| 2 · TBChestXray aplikasi | `app_uji.py` (Streamlit, localhost:8501): rontgen apa saja diproses langsung, ada tab Belajar mendalam | menguji gambar baru, belajar/menjelaskan tiap tahap |
+
+Setiap bab di tab Belajar mendalam dibuka dengan kotak **📐 Dasar & rumus baku** (rumus standar + sumber), baru langkah hitungnya.
 
 Deteksi TB dari rontgen dada dengan pipeline yang bisa dijelaskan langkah demi langkah:
 **pra-proses → segmentasi paru (Otsu) → 12 fitur → Logistic Regression → evaluasi**.
