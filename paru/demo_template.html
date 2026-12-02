@@ -1,6 +1,8 @@
 <title>TBChestXray · demo</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" onload="window.__katexSiap && window.__katexSiap()"></script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,500..800&family=Source+Sans+3:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
 <style>
 /* Layout: ruang baca rontgen bernuansa biru (Normal) dan pink (TB). Panel citra tetap gelap seperti negatoskop. */
@@ -150,6 +152,13 @@ svg .ax { stroke: var(--line); }
 details { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; background: var(--surface); }
 details[open] { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
 details summary { cursor: pointer; font-weight: 700; }
+.dasar { border-left: 4px solid var(--accent); }
+.tex { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+.alur { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: .85rem; }
+.alur span { border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; background: var(--paper); color: var(--muted); }
+.alur span.pakai { background: var(--normal-soft); color: var(--normal); border-color: var(--normal); font-weight: 700; }
+.alur b { color: var(--muted); }
+details.card > summary { font-size: 1rem; }
 details summary::marker { color: var(--accent2); }
 details > div { padding-top: 8px; display: grid; gap: 6px; }
 .big { font-family: var(--f-display); font-size: 2.3rem; font-weight: 800; font-stretch: 82%; line-height: 1; }
@@ -223,7 +232,7 @@ pre.code { font-family: var(--f-mono); font-size: .78rem; line-height: 1.55; bac
 
 <header class="top">
   <div class="wrap">
-    <div class="eyebrow">Deteksi Tuberkulosis pada Rontgen Dada dengan Segmentasi Paru Otsu, 12 Fitur Statistik-Tekstur, dan Logistic Regression · 6 tahap · 6 orang</div>
+    <div class="eyebrow">Deteksi Tuberkulosis pada Citra Rontgen Dada dengan Segmentasi Paru Otsu, 12 Fitur Statistik-Tekstur, dan Logistic Regression · 6 tahap · 6 orang</div>
     <h1>TBChestXray <span class="g">· demo semua tahap</span></h1>
     <p class="sub">Satu rontgen diikuti dari file mentah sampai keputusan TB atau Normal. Setiap tahap punya tombol, matriks piksel, dan rumus yang dihitung ulang di halaman ini dengan angka yang sama dengan program Python.</p>
     <div class="toolbar">
@@ -552,7 +561,7 @@ function renderAfif(el) {
   <div class="scroll"><table><tr><th class="l">File contoh</th><th>Kanal</th><th>Beda resize manual (a+b+c+d)/4</th><th>Beda Gaussian manual</th></tr>
   ${R.tahap1.cek_manual.map((r) => `<tr><td class="l mono small">${esc(r.file.split(/[\\/]/).pop())}</td><td>${r.kanal}</td><td>${r.resize_beda_maks} level</td><td>${r.gauss_beda_maks} level</td></tr>`).join("")}</table></div>
   <p class="small muted">Beda maksimal 1 level dari 255 terjadi karena pembulatan .5 dan aritmetika bilangan bulat di OpenCV.</p></div>`;
-  el.querySelectorAll("[data-a]").forEach((b) => b.onclick = () => { state.afif = b.dataset.a; renderAfif(el); });
+  el.querySelectorAll("[data-a]").forEach((b) => b.onclick = () => { state.afif = b.dataset.a; RENDER.afif(el); });
   paint($("#fin0"), s.A, s.W0, s.H0); paint($("#fin1"), s.RS, N, N); paint($("#fin2"), s.CL, N, N); paint($("#fin3"), s.HL, N, N);
   { const rows = [["Awal (grayscale)", s.W0, s.H0, statArr(s.A)], ["Resize", N, N, statArr(s.RS)], ["CLAHE", N, N, statArr(s.CL)], ["Akhir (Gaussian)", N, N, statArr(s.HL)]];
     $("#finTab").innerHTML = `<table><tr><th class="l">Citra</th><th>Ukuran</th><th>Jumlah piksel</th><th>Min</th><th>Maks</th><th>Rata-rata</th><th>Simpangan baku</th></tr>${rows.map(([n, w, h, t]) => `<tr><td class="l">${n}</td><td>${w} × ${h}</td><td>${int(w * h)}</td><td>${t.mn}</td><td>${t.mx}</td><td>${fmt(t.m, 1)}</td><td>${fmt(t.sd, 1)}</td></tr>`).join("")}</table>`; }
@@ -679,7 +688,7 @@ function tabelKomp(rows) {
 }
 function dasarRidlo(s) {
   const M = s.masking; if (!M) return "";
-  return `<div class="card"><h3>📐 Dasar &amp; rumus baku (dibaca dulu sebelum langkah-langkahnya)</h3>
+  return `<div class="card"><h3>📐 Rumus Otsu dan 4 operasi masking (versi teks, angka rontgen ini ada di bawah)</h3>
     <p class="small"><b>Otsu (1979)</b>, <i>A threshold selection method from gray-level histograms</i>, IEEE Trans. SMC 9(1):62–66: pilih batas t yang membelah histogram menjadi 2 kelas dengan <b>varians antar kelas terbesar</b>. Tidak ada parameter yang disetel manusia; hanya histogram.</p>
     <div class="math">p(i) = n(i) / N                                   peluang nilai i
 w₀(t) = Σ_{i=0..t} p(i)            w₁(t) = 1 − w₀(t)
@@ -787,6 +796,125 @@ QC lolos ⇔ [2 paru] ∧ [ ${pct(C.LUNG_AREA_RANGE[0], 0)} ≤ |paru| / 256² �
   </div>`;
 }
 
+/* ---- materi bersama (materi.py): dasar & rumus baku di setiap tab, alur data, kamus simbol, animasi masking ---- */
+function texHTML(t) { return `<div class="tex" data-tex="${esc(t)}"><code class="small">${esc(t)}</code></div>`; }
+function renderTex(root = document) {
+  if (!window.katex) return;
+  root.querySelectorAll(".tex[data-tex]:not([data-ok])").forEach((e) => { try { window.katex.render(e.dataset.tex, e, { displayMode: true, throwOnError: false }); e.dataset.ok = "1"; } catch (err) { } });
+}
+window.__katexSiap = () => renderTex();
+const DASAR_TAB = { pipa: [0], mia: [1], afif: [2, 3], ridlo: [4, 5, 6, 7, 8, 9, 10], arya: [11], wuli: [12], bryan: [13] };
+function dasarCard(ids) {
+  const M = D.materi;
+  const blk = (j) => { const d = M.dasar[j]; return `<p class="small">${d.dasar}</p>${d.rumus.map(texHTML).join("")}<p class="small muted">${d.simbol}<br>📚 ${d.sumber}</p>`; };
+  return `<div class="card dasar"><h3>📐 Dasar &amp; rumus baku</h3>
+    <p class="small muted">Teks yang sama dengan aplikasi Streamlit (TBChestXray aplikasi, tab 📚 Belajar mendalam). Arti setiap simbol: tab Ridlo → kartu "Kamus simbol". Tanpa internet, rumus tampil sebagai kode LaTeX.</p>
+    ${ids.length === 1 ? blk(ids[0]) : ids.map((j, k) => `<details${k < 2 ? " open" : ""}><summary>${esc(M.bab[j])}</summary><div style="display:grid;gap:6px;margin-top:6px">${blk(j)}</div></details>`).join("")}</div>`;
+}
+function pasangDasar(el, k) {
+  const ids = DASAR_TAB[k]; if (!ids || !D.materi) return;
+  const a = el.querySelector(".mudah") || el.querySelector(".kunci") || el.querySelector(".tabhead");
+  if (a) a.insertAdjacentHTML("afterend", dasarCard(ids));
+}
+function alurCard() {
+  const M = D.materi; if (!M) return "";
+  return `<div class="card"><h3>🔎 Data apa yang dipakai Otsu dan masking?</h3><p>${M.alur_inti}</p>
+    <div class="alur">${["I (citra halus)", "Otsu 1 → t₁", "M1 = [I > t₁]", "M2 kotak K", "Otsu 2 (di K) → t₂", "M3 G = [I ≤ t₂] ∧ K", "M4–M8: hanya 0/1", "masker paru", "Arya: di I_resize"].map((t, i) => `<span class="${i <= 5 ? "pakai" : ""}">${t}</span>`).join("<b>→</b>")}</div>
+    <p class="small muted">Biru = langkah yang masih membaca nilai abu-abu piksel I. Abu-abu = hanya bekerja pada masker 0/1.</p>
+    <div class="scroll"><table><tr><th class="l">Langkah</th><th class="l">Data yang masuk</th><th class="l">Membaca nilai abu-abu?</th><th class="l">Keluaran</th></tr>
+    ${M.alur.map((r) => `<tr><td class="l"><b>${esc(r[0])}</b></td><td class="l small">${esc(r[1])}</td><td class="l"><span class="pill ${r[2].startsWith("tidak") ? "" : "ok"}">${esc(r[2])}</span></td><td class="l small">${esc(r[3])}</td></tr>`).join("")}</table></div></div>`;
+}
+function kamusCard() {
+  const M = D.materi; if (!M) return "";
+  let g0 = "", rows = "";
+  for (const [g, sym, baca, arti] of M.simbol) {
+    if (g !== g0) { rows += `<tr><th class="l" colspan="3">${esc(g)}</th></tr>`; g0 = g; }
+    rows += `<tr><td class="l mono"><b>${esc(sym)}</b></td><td class="l small">${esc(baca)}</td><td class="l small">${esc(arti)}</td></tr>`;
+  }
+  return `<details class="card"><summary>📖 Kamus simbol: setiap simbol di rumus Otsu dan masking, cara membacanya, dan artinya (${M.simbol.length} simbol)</summary>
+    <div class="scroll" style="margin-top:8px"><table><tr><th class="l">Simbol</th><th class="l">Cara baca</th><th class="l">Arti</th></tr>${rows}</table></div></details>`;
+}
+const WR = { gelap: [40, 120, 255], luar: [255, 60, 140], kand: [40, 200, 120], udara: [255, 60, 60], kecil: [140, 140, 140], tepi: [255, 211, 77], closing: [40, 220, 220], pilih: [255, 170, 40], buang: [120, 120, 120], isi: [255, 255, 255], kanan: [80, 80, 235], kiri: [235, 140, 50] };
+let animTimer = null;
+function stopAnim() { if (animTimer) clearTimeout(animTimer); animTimer = null; if (state.anim) state.anim.playing = false; const b = $("#anPlay"); if (b) b.textContent = "▶ Putar"; }
+function AN(s) { return s.AN ||= { bits: b64(s.animasi.bits), waktu: b64(s.animasi.waktu) }; }
+function animPaint(cv, s, k, p) {
+  const A = AN(s), MK = s.MK, [x0, x1, y0, y1] = s.toraks.kotak, wm = Math.max(1, s.animasi.waktu_maks);
+  const inK = (i) => { const x = i % N, y = i / N | 0; return x >= x0 && x <= x1 && y >= y0 && y <= y1; };
+  const c = (w, a) => [w[0], w[1], w[2], a], gelap = [0, 0, 0, .65], tS = (tb) => p >= 1 ? tb : Math.round(p * 255);
+  const kedip = Math.floor(p * 8) % 2 === 0 ? .95 : .4;
+  let base = s.HL, tint = null;
+  if (k === "Otsu 1") { const t = tS(s.otsu1.t); tint = (i, v) => v <= t ? c(WR.gelap, .55) : null; }
+  else if (k === "M1") base = MK.map((m) => (m & 1) ? 235 : 25);
+  else if (k === "M2") base = MK.map((m) => (m & 1) ? 150 : 20);
+  else if (k === "Otsu 2") { const t = tS(s.otsu2.t); tint = (i, v) => !inK(i) ? gelap : v <= t ? c(WR.gelap, .55) : null; }
+  else if (k === "M3") tint = (i) => !inK(i) ? gelap : (MK[i] & 2) ? c(WR.gelap, .6) : null;
+  else if (k === "M4") tint = (i) => { if (!inK(i)) return gelap; const w = A.waktu[i]; return (w > 0 && w <= p * wm) ? c(WR.luar, .7) : (MK[i] & 2) ? c(WR.gelap, .55) : null; };
+  else if (k === "M5a") tint = (i) => { if (!inK(i)) return gelap; const b = A.bits[i], Dm = (MK[i] & 2) && !(b & 1); if (b & 4) return c(WR.tepi, .9); if (p > .3) return (b & 2) ? c(WR.kand, .6) : Dm ? c(WR.gelap, .2) : null; return Dm ? c(WR.gelap, .6) : null; };
+  else if (k === "M5b") tint = (i) => { if (!inK(i)) return gelap; const b = A.bits[i]; if (b & 4) return c(WR.tepi, .9); if (b & 8) return c(WR.udara, .7); if (b & 16) return c(WR.kecil, .7); return (b & 2) ? c(WR.kand, .6) : null; };
+  else if (k === "M5c") tint = (i) => { const b = A.bits[i], ek = (b & 2) && !(b & 24); return ek ? c(WR.kand, .6) : (MK[i] & 8) ? [150, 240, 180, .6 * p] : null; };
+  else if (k === "M6") tint = (i) => (MK[i] & 8) ? c(WR.kand, .55) : (MK[i] & 16) ? c(WR.closing, .85 * p) : null;
+  else if (k === "M7") tint = (i) => (MK[i] & 32) ? c(WR.pilih, .6) : (MK[i] & 16) ? c(WR.buang, .7 * (1 - .7 * p)) : null;
+  else if (k === "M8") tint = (i) => { const m = MK[i]; if ((m & 192) && !(m & 32)) return c(WR.isi, kedip); if (m & 32) return p < .4 ? c(WR.pilih, .6) : c((m & 64) ? WR.kanan : WR.kiri, .6); return null; };
+  else if (k === "Arya") { base = s.RS; tint = (i) => (MK[i] & 64) ? c(WR.kanan, .35) : (MK[i] & 128) ? c(WR.kiri, .35) : null; }
+  const ctx = paint(cv, base, N, N, tint);
+  if (k === "M2") {
+    const q = Math.min(1, p / .7), bx0 = q * x0, bx1 = (1 - q) * (N - 1) + q * x1, by0 = q * y0, by1 = (1 - q) * (N - 1) + q * y1;
+    ctx.strokeStyle = "#ffd34d"; ctx.lineWidth = 1.5; ctx.strokeRect(bx0 + .5, by0 + .5, bx1 - bx0, by1 - by0);
+    if (p > .7) { ctx.strokeStyle = "#5be38a"; ctx.beginPath(); ctx.moveTo(s.toraks.garis_tengah + .5, y0); ctx.lineTo(s.toraks.garis_tengah + .5, y1); ctx.stroke(); }
+  } else if (!["Data", "Otsu 1", "M1", "Arya"].includes(k)) boxLine(ctx, s);
+}
+function animCard(s) {
+  if (!s.animasi) return "";
+  const AD = s.animasi.adegan, stem = s.file.replace(/\.[^.]+$/, "");
+  return `<div class="card" id="animCard"><h3>🎬 Animasi masking: dari Otsu sampai masker paru (${AD.length} adegan)</h3>
+    <p class="small">Setiap adegan menunjukkan <b>data yang dipakai</b>, rumusnya, dan hasilnya pada rontgen ini. Isinya sama persis dengan video di <code>hasil/video/masking_${esc(stem)}.mp4</code> dan animasi di aplikasi Streamlit.</p>
+    <div class="steps" id="anSteps">${AD.map((a, i) => `<button type="button" data-an="${i}">${esc(a.kode)}</button>`).join("")}</div>
+    <div class="grid2">${film("cvAnim", "", "")}<div style="display:grid;gap:8px;align-content:start;min-width:0"><div id="anTxt"></div>
+      <div class="row"><button type="button" id="anPlay">▶ Putar</button><button type="button" id="anPrev">◀ Sebelumnya</button><button type="button" id="anNext">Berikutnya ▶</button></div>
+      <input type="range" id="anP" min="0" max="100" value="100" aria-label="kemajuan adegan"></div></div>
+    <details><summary>Video MP4 (bila folder hasil/video ada di sebelah halaman ini)</summary><video controls preload="none" style="width:100%;border-radius:10px;margin-top:8px" src="video/masking_${esc(stem)}.mp4" onerror="this.outerHTML='<p class=&quot;small muted&quot;>Video tidak ditemukan. Buat dengan MULAI.bat menu 6 atau: python alat/buat_video_masking.py</p>'"></video></details></div>`;
+}
+function wireAnim(s) {
+  if (!s.animasi || !$("#cvAnim")) return;
+  stopAnim();
+  const AD = s.animasi.adegan;
+  state.anim ||= { i: 0, p: 1, playing: false };
+  if (state.anim.i >= AD.length) state.anim.i = 0;
+  const draw = () => {
+    const a = AD[state.anim.i];
+    animPaint($("#cvAnim"), s, a.kode, state.anim.p);
+    $("#cvAnim_c").textContent = `adegan ${state.anim.i + 1} dari ${AD.length}`;
+    $("#anTxt").innerHTML = `<h3 style="margin:0">${esc(a.kode)} · ${esc(a.judul.replace(/^\S+ · /, ""))}</h3>
+      <p class="small" style="margin:0;color:var(--good);font-weight:700">Data yang dipakai: ${esc(a.data)}</p>
+      <div class="math">${esc(a.rumus)}</div><p class="small" style="margin:0">${esc(a.teks)}</p>
+      <div class="legend">${a.legenda.map(([w, t]) => `<span>${SYM.box(`rgb(${w.join(",")})`)}${esc(t)}</span>`).join("")}</div>`;
+    $("#anP").value = Math.round(state.anim.p * 100);
+    $("#anSteps").querySelectorAll("button").forEach((b) => b.classList.toggle("on", +b.dataset.an === state.anim.i));
+  };
+  const lanjut = () => {
+    if (!state.anim.playing || !$("#cvAnim")) return stopAnim();
+    const a = AD[state.anim.i];
+    if (a.jenis !== "diam" && state.anim.p < 1) { state.anim.p = Math.min(1, state.anim.p + 1 / 16); draw(); animTimer = setTimeout(lanjut, state.anim.p >= 1 ? 3500 : 100); return; }
+    if (state.anim.i + 1 >= AD.length) return stopAnim();
+    state.anim.i++; state.anim.p = AD[state.anim.i].jenis === "diam" ? 1 : 0; draw();
+    animTimer = setTimeout(lanjut, AD[state.anim.i].jenis === "diam" ? 4500 : 100);
+  };
+  const pilih = (i) => { stopAnim(); state.anim.i = Math.max(0, Math.min(AD.length - 1, i)); state.anim.p = 1; draw(); };
+  $("#anSteps").querySelectorAll("button").forEach((b) => b.onclick = () => pilih(+b.dataset.an));
+  $("#anPrev").onclick = () => pilih(state.anim.i - 1);
+  $("#anNext").onclick = () => pilih(state.anim.i + 1);
+  $("#anP").oninput = (e) => { stopAnim(); state.anim.p = +e.target.value / 100; draw(); };
+  $("#anPlay").onclick = () => {
+    if (state.anim.playing) return stopAnim();
+    if (state.anim.i >= AD.length - 1 && state.anim.p >= 1) state.anim.i = 0;
+    state.anim.playing = true; $("#anPlay").textContent = "⏸ Jeda";
+    state.anim.p = AD[state.anim.i].jenis === "diam" ? 1 : 0; draw();
+    animTimer = setTimeout(lanjut, AD[state.anim.i].jenis === "diam" ? 4500 : 100);
+  };
+  draw();
+}
+
 function renderRidlo(el) {
   const s = S(); defaultPx();
   const [x0, x1, y0, y1] = s.toraks.kotak, inBox = (i) => { const x = i % N, y = i / N | 0; return x >= x0 && x <= x1 && y >= y0 && y <= y1; };
@@ -802,7 +930,7 @@ function renderRidlo(el) {
     "Otsu dipakai dua kali: pertama untuk menemukan tubuh dan <b>batas toraks</b> (kotak kuning), kedua di dalam kotak untuk menemukan paru.",
     "Udara dan jaringan lunak di luar dinding dada juga gelap. Kita <b>mengupas dari pinggir</b>: berjalan dari tepi kotak ke dalam, semua yang gelap sebelum menabrak tulang iga dibuang. Paru ada di balik iga, jadi aman.",
     "Pilih satu potongan gelap terbesar di kiri dan kanan garis tengah (tulang belakang), lalu lubang di dalamnya ditutup. Bercak TB yang putih tetap ikut dihitung sebagai paru.",
-    "Kalau hasilnya tidak masuk akal (bukan 2 paru atau luasnya aneh), foto itu <b>tidak dipakai</b>. Jumlahnya dicatat per kelas."]) + dasarRidlo(s) +
+    "Kalau hasilnya tidak masuk akal (bukan 2 paru atau luasnya aneh), foto itu <b>tidak dipakai</b>. Jumlahnya dicatat per kelas."]) + dasarRidlo(s) + alurCard() + kamusCard() + animCard(s) +
   `<div class="card"><div class="row" style="justify-content:space-between"><h3>Animasi Otsu: geser t, lihat piksel mana yang dianggap gelap</h3>
     <div class="seg" style="border-color:var(--line)"><button type="button" id="om1" class="${state.otsuMode === 1 ? "on" : ""}">Otsu 1 · seluruh citra</button><button type="button" id="om2" class="${state.otsuMode === 2 ? "on" : ""}">Otsu 2 · dalam kotak toraks</button></div></div>
     <div class="grid2">${film("cvOtsu", "geser t di kanan", "", leg([["box", "rgb(40,120,255)", "piksel ≤ t (kelas 0, gelap)"], ["box", "#3a3f55", "di luar kotak (Otsu 2)"], ["rg", "#ffd34d", "kotak toraks"]]))}
@@ -850,8 +978,8 @@ terbaik: t* = ${Cv.best}, σ²_B = ${fmt(ob.sb, 1)}${mode === 2 ? `  (Python: t 
   };
   $("#tSl").oninput = (e) => { state.t = +e.target.value; stopPlay(); $("#play").textContent = "Putar"; drawOtsu(); };
   $("#best").onclick = () => { stopPlay(); $("#play").textContent = "Putar"; state.t = (state.otsuMode === 1 ? C1 : C2).best; drawOtsu(); };
-  $("#om1").onclick = () => { state.otsuMode = 1; state.t = C1.best; stopPlay(); renderRidlo(el); };
-  $("#om2").onclick = () => { state.otsuMode = 2; state.t = C2.best; stopPlay(); renderRidlo(el); };
+  $("#om1").onclick = () => { state.otsuMode = 1; state.t = C1.best; stopPlay(); RENDER.ridlo(el); };
+  $("#om2").onclick = () => { state.otsuMode = 2; state.t = C2.best; stopPlay(); RENDER.ridlo(el); };
   $("#play").onclick = () => {
     if (state.playing) { stopPlay(); $("#play").textContent = "Putar"; return; }
     state.playing = true; $("#play").textContent = "Jeda"; if (state.t >= 254) state.t = 0; let last = 0;
@@ -859,6 +987,7 @@ terbaik: t* = ${Cv.best}, σ²_B = ${fmt(ob.sb, 1)}${mode === 2 ? `  (Python: t 
     playTimer = requestAnimationFrame(step);
   };
   drawOtsu();
+  wireAnim(s);
 
   let c = paint($("#cvTor"), s.MK.map((m) => (m & 1) ? 235 : 25), N, N); boxLine(c, s);
   $("#pkol").innerHTML = svgLines([{ d: s.toraks.profil_kolom, c: css("--accent") }], { h: 110, ymax: 1, label: "profil kolom", hlines: [{ v: D.config.PROFILE_THRESHOLD, c: css("--tb"), t: "0,25" }], vlines: [{ v: x0, c: "#d9a400", t: "x0" }, { v: x1, c: "#d9a400", t: "x1" }], xt: [[0, 0], [255, 255]] });
@@ -1026,7 +1155,7 @@ boleh terlewat k = floor(10% × ${int(M4.n_tb)}) = ${Math.floor(.1 * M4.n_tb)} T
     <div class="math">log-loss satu foto = −[y·ln p + (1−y)·ln(1−p)]
 contoh: y = 1, p = 0,9 → −ln 0,9 = <b>0,105</b>  (benar dan yakin: kesalahan kecil)
         y = 1, p = 0,1 → −ln 0,1 = <b>2,303</b>  (salah dan yakin: kesalahan besar)</div></div>`;
-  el.querySelectorAll("[data-w]").forEach((b) => b.onclick = () => { state.wuli = +b.dataset.w; renderWuli(el); });
+  el.querySelectorAll("[data-w]").forEach((b) => b.onclick = () => { state.wuli = +b.dataset.w; RENDER.wuli(el); });
   wuliKalkulator(s);
   const sum = T.reduce((a, r) => a + r.kontribusi, 0);
   const lines = [];
@@ -1110,51 +1239,16 @@ Untuk seluruh data uji: ${int(E.n_tb)} × ${int(E.n_normal)} = ${int(E.n_tb * E.
 }
 
 /* ======================= PANDUAN UJIAN ======================= */
-const QA = {
-  Mia: [["Kenapa data harus dicek kembarnya?", "Kalau foto yang sama (atau hampir sama) masuk latih dan uji, model cukup menghafal. Nilai uji jadi terlalu bagus dan tidak jujur."],
-    ["Apa itu pHash dan jarak Hamming?", "pHash meringkas foto menjadi 64 bit dari frekuensi rendah DCT (bentuk besar). Hamming = jumlah bit yang berbeda. ≤ 5 dari 64 dianggap kembar."],
-    ["Kenapa akurasi 83% tidak berarti apa-apa?", "Karena 5 dari 6 foto Normal. Menjawab \"Normal\" terus sudah 83% tanpa menemukan satu TB pun. Perlu sensitivitas dan AUC."],
-    ["Apa itu stratified?", "Proporsi TB di data latih dan data uji dibuat sama (≈17%), supaya uji mewakili data."]],
-  Afif: [["Kenapa resize memakai rata-rata, bukan ambil 1 piksel?", "Ambil 1 dari 4 piksel membuang 75% informasi dan menimbulkan aliasing (garis iga jadi patah/pola palsu). Rata-rata 2×2 = filter low-pass sebelum mengecil."],
-    ["Bagaimana CLAHE bekerja?", "Citra dibagi 8×8 petak. Tiap petak: histogram dipotong di batas 2,0×1024/256 = 8, kelebihannya dibagi rata, lalu CDF dijadikan tabel (LUT). Nilai akhir dicampur dari 4 petak terdekat."],
-    ["Kenapa histogram dipotong (clip)?", "Tanpa batas, daerah datar (sedikit variasi) akan diperkuat berlebihan sehingga noise ikut terang."],
-    ["Untuk apa Gaussian?", "Meredam bintik kecil sebelum Otsu. Tanpa Gaussian, piksel gelap pecah menjadi ratusan potongan kecil sehingga paru sulit dipilih."]],
-  Ridlo: [["Bagaimana Otsu memilih t?", "Mencoba semua t = 0..255 dan menghitung σ²_B = w₀·w₁·(μ₀−μ₁)². t dengan σ²_B terbesar = dua kelompok paling terpisah."],
-    ["Kenapa Otsu dua kali?", "Otsu 1 memisahkan tubuh dari latar untuk menemukan batas toraks. Otsu 2 di dalam kotak memisahkan paru (gelap) dari tulang/jantung (terang). Satu kali saja akan bercampur dengan latar hitam."],
-    ["Kenapa lubang diisi?", "Bercak TB terang di dalam paru tidak gelap, jadi Otsu menganggapnya bukan paru. Fill holes memasukkannya kembali; tanpa itu justru bagian sakit yang terbuang."],
-    ["Bagaimana membedakan paru dari daerah gelap di pinggir foto?", "Dengan kupas tepi: dari setiap sisi kotak toraks berjalan ke dalam; semua piksel gelap sebelum menabrak dinding dada/iga yang terang dibuang. Paru selalu berada di balik dinding dada, jadi tidak terkupas. Tanpa langkah ini 61% masker bocor ke pinggir foto dan AUC uji hanya 0,878 (dengan kupas tepi sekitar 0,95)."],
-    ["Bagaimana kalau segmentasi gagal?", "Foto tidak dipakai melatih/menilai dan dicatat di segmentasi_gagal.csv. TB lebih sering gagal (sekitar 7%) daripada Normal (sekitar 3%), karena bercak putih membuat paru tidak lagi gelap sehingga Otsu tidak menemukannya utuh. Dalam praktik, foto yang gagal harus dibaca manual oleh dokter."]],
-  Arya: [["Kenapa fitur diambil sebelum CLAHE?", "CLAHE meratakan kecerahan per petak. Paru yang memutih karena TB bisa dibuat terlihat normal. Kecerahan asli dibutuhkan untuk fitur median."],
-    ["Kenapa z-score relatif toraks?", "Foto dari mesin berbeda punya terang berbeda. Dibandingkan dengan tubuhnya sendiri, yang tersisa adalah informasi \"paru lebih putih dari biasanya\"."],
-    ["Apa itu GLCM?", "Tabel yang menghitung berapa kali level kecerahan i bersebelahan dengan level j. Homogenitas tinggi = tetangga mirip = tekstur halus."],
-    ["Kenapa ada fitur asimetri?", "TB sering mengenai satu paru. Selisih kanan-kiri menangkap ketidakseimbangan itu."]],
-  Wuli: [["Kenapa standardisasi pakai rata-rata data latih saja?", "Kalau memakai data uji, informasi uji bocor ke model. Uji harus benar-benar asing."],
-    ["Apa arti bobot negatif?", "Makin besar fitur itu, makin kecil peluang TB. Contoh: homogenitas tinggi (paru halus) → condong Normal."],
-    ["Untuk apa class_weight balanced?", "TB hanya 1/6 data. Tanpa bobot, model cenderung menjawab Normal. Dengan balanced, kesalahan pada TB dihitung ~3× lebih berat dan Normal ~0,6×."],
-    ["Kenapa threshold bukan 0,5?", "Untuk skrining TB, TB yang terlewat lebih berbahaya. Threshold dipilih di data latih supaya ≥ 90% TB tertangkap."]],
-  Bryan: [["Apa beda akurasi dan AUC?", "Akurasi bergantung pada threshold dan proporsi kelas. AUC mengukur kemampuan mengurutkan (TB lebih tinggi dari Normal) di semua threshold."],
-    ["Bagaimana menghitung AUC manual?", "Bandingkan semua pasangan TB-Normal: 1 bila skor TB lebih tinggi, 0,5 bila seri, 0 bila lebih rendah. Rata-ratanya = AUC."],
-    ["Kenapa cek per sumber?", "TB banyak dari Belarus, Normal dari RSNA. Model bisa hanya mengenali rumah sakit. Di NLM (punya dua kelas) AUC tetap mirip → model memang melihat paru."],
-    ["Apa itu selang kepercayaan bootstrap?", "Data uji diambil ulang acak 1.000 kali dengan pengembalian; 95% nilai metrik berada di rentang itu. Menunjukkan seberapa stabil angka kita."]]};
+const QA = D.materi.ujian.qa;
 function renderUjian(el) {
-  const rows = [
-    ["Pipeline", "semua", "Tab Pipeline: 11 tahap untuk 1 gambar (input vs output, matriks, peta selisih, hitungan), funnel semua gambar, pembanding CNN", "Satu alur yang sama untuk setiap gambar"],
-    ["0 · Data", "Mia", "Tabel sumber, pHash + bit, pasangan kembar, tabel 80/20", "Data bersih, tidak bocor, proporsi kelas terjaga"],
-    ["1 · Pra-proses", "Afif", "Matriks 8×8 → 4×4, histogram CLAHE + LUT petak, kernel Gaussian", "Citra seragam 256×256 dan kontras cukup untuk Otsu"],
-    ["2 · Segmentasi", "Ridlo", "Slider Otsu + σ²_B, profil toraks, 5 langkah masker, tabel QC", "Masker paru kanan & kiri yang benar; foto gagal dikeluarkan"],
-    ["3 · Fitur", "Arya", "Peta z, histogram + median, GLCM + contoh 4×4, peta kekasaran, boxplot", "12 angka bermakna yang membedakan TB dan Normal"],
-    ["4 · Model", "Wuli", "Tabel suku demi suku, sigmoid, grafik bobot", "Skor peluang TB + threshold sensitivitas 90% dari data latih"],
-    ["5 · Evaluasi", "Bryan", "Confusion matrix + slider, ROC, AUC manual, tabel per sumber, galeri FN/FP", "Kinerja jujur di data uji; cek model menyontek"]];
+  const rows = D.materi.ujian.tahap;
   el.innerHTML = head("Panduan ujian", "untuk latihan tanya-jawab", "Satu baris per tahap: siapa yang menjelaskan, bukti visual mana yang ditunjukkan, dan apa tujuan teknisnya.") +
   `<div class="card"><div class="scroll"><table><tr><th class="l">Tahap</th><th class="l">Pemilik</th><th class="l">Bukti visual di halaman ini</th><th class="l">Tujuan teknis</th></tr>
   ${rows.map((r) => `<tr><td class="l"><b>${r[0]}</b></td><td class="l">${r[1]}</td><td class="l small">${r[2]}</td><td class="l small">${r[3]}</td></tr>`).join("")}</table></div></div>
   <div class="card"><h3>Alur satu kalimat</h3><p>File PNG → <b>Mia</b> memastikan datanya bersih dan dibagi 80/20 → <b>Afif</b> menyeragamkan (abu-abu, 256×256, CLAHE, Gaussian) → <b>Ridlo</b> memotong paru dengan Otsu → <b>Arya</b> mengukur 12 angka dari paru → <b>Wuli</b> melatih logistic regression → <b>Bryan</b> menilai di data uji: AUC ${fmt(E.auc, 3)}, sensitivitas ${pct(E.sensitivitas)}, spesifisitas ${pct(E.spesifisitas)}, AUC NLM ${fmt(E.auc_nlm, 3)}.</p></div>
   <div class="grid2">${Object.entries(QA).map(([who, qs]) => `<div class="card"><h3>${who}</h3>${qs.map(([q, a]) => `<details><summary>${esc(q)}</summary><div><p class="small">${esc(a)}</p></div></details>`).join("")}</div>`).join("")}</div>
   <div class="card"><h3>Pertanyaan untuk seluruh tim</h3>
-  ${[["Kenapa tidak memakai deep learning?", "Tujuannya pipeline yang bisa dijelaskan setiap langkahnya. CNN butuh GPU, sulit dijelaskan, dan di dataset ini terbukti mudah belajar asal rumah sakit (DeGrave 2021). Logistic regression bisa dihitung dengan tangan."],
-     ["Kenapa AUC kalian lebih rendah dari paper (≈0,99)?", "Paper memakai CNN pada citra penuh, dan sebagian kemampuannya diduga berasal dari perbedaan sumber. Kami hanya memakai 12 fitur seluruh paru tanpa zona, dicek per sumber, dan dinilai di data uji yang tidak bocor."],
-     ["Kalau dipakai di puskesmas, aman?", "Belum. Ini latihan akademik. Threshold disetel untuk menangkap ~90% TB, sehingga banyak Normal ikut dicurigai dan tetap perlu dokter serta tes dahak."],
-     ["Apa keterbatasan terbesar?", "Fitur dihitung dari paru utuh, sehingga TB kecil di puncak paru bisa tersamarkan; sekitar 7% foto TB dan 3% foto Normal gagal disegmentasi (TB berat paling sering gagal); data dari 3 sumber saja."]].map(([q, a]) => `<details><summary>${esc(q)}</summary><div><p class="small">${esc(a)}</p></div></details>`).join("")}</div>`;
+  ${D.materi.ujian.tim.map(([q, a]) => `<details><summary>${esc(q)}</summary><div><p class="small">${esc(a)}</p></div></details>`).join("")}</div>`;
 }
 
 /* ======================= CARA PAKAI ======================= */
@@ -1170,7 +1264,8 @@ function renderDok(el) {
       <tr><td>2</td><td class="l">Aplikasi uji: drag-and-drop rontgen dari <code>data_uji_holdout\\</code>, lihat setiap tahap dan keputusannya</td></tr>
       <tr><td>3</td><td class="l">Jalankan pipeline penuh dengan dataset asli (±1–3 menit di laptop 8–16 thread)</td></tr>
       <tr><td>4</td><td class="l">Uji instalasi dengan 160 rontgen sintetis (±30 detik)</td></tr>
-      <tr><td>5</td><td class="l">Bungkus folder menjadi ZIP untuk dibagikan</td></tr></table></div></li></ol>
+      <tr><td>5</td><td class="l">Bungkus folder menjadi ZIP untuk dibagikan</td></tr>
+      <tr><td>6</td><td class="l">Buat video animasi masking M1–M8 (MP4) untuk 2 contoh demo, di <code>hasil\\video\\</code></td></tr></table></div></li></ol>
     <p class="small muted">Dibuat ${esc(R.dibuat)}. Hasil di folder <code>hasil\\</code> bisa langsung dibuka tanpa menjalankan ulang.</p></div>
    <div class="card"><h3>File program (satu file per orang)</h3><div class="scroll"><table><tr><th class="l">File</th><th class="l">Pemilik</th><th class="l">Isi</th></tr>
     ${[["paru/tahap0_data.py", "Mia", "inventaris, pHash, union-find grup kembar, bagi 80/20, salin data uji"],
@@ -1183,7 +1278,10 @@ function renderDok(el) {
        ["paru/config.py", "bersama", "semua parameter + alasan"],
        ["run_pipeline.py", "bersama", "menjalankan tahap 0–5 lalu membuat demo"],
        ["app_uji.py", "bersama", "aplikasi Streamlit drag-and-drop"],
-       ["paru/demo.py + demo_template.html", "bersama", "membuat halaman ini"]].map((r) => `<tr><td class="l mono small">${r[0]}</td><td class="l">${r[1]}</td><td class="l small">${r[2]}</td></tr>`).join("")}</table></div></div></div>
+       ["paru/demo.py + demo_template.html", "bersama", "membuat halaman ini"],
+       ["materi.py", "bersama", "teks bersama demo & aplikasi: dasar & rumus baku, kamus simbol, data yang dipakai, panduan ujian"],
+       ["animasi_masking.py", "Ridlo", "animasi masking 14 adegan (demo, aplikasi, video MP4)"],
+       ["alat/buat_video_masking.py", "Ridlo", "membuat hasil/video/masking_<nama>.mp4 (menu 6)"]].map((r) => `<tr><td class="l mono small">${r[0]}</td><td class="l">${r[1]}</td><td class="l small">${r[2]}</td></tr>`).join("")}</table></div></div></div>
   <div class="grid2"><div class="card"><h3>Hasil yang ditulis pipeline</h3><div class="scroll"><table><tr><th class="l">File</th><th class="l">Isi</th></tr>
     ${[["hasil/0_data/pembagian.csv", "daftar citra dipakai + bagian latih/uji + grup kembar"], ["hasil/0_data/pasangan_kembar.csv", "semua pasangan Hamming ≤ 5"], ["hasil/2_segmentasi/qc_segmentasi.csv", "berhasil/gagal per kelas & sumber"], ["hasil/2_segmentasi/segmentasi_gagal.csv", "file yang gagal + alasannya"], ["hasil/3_fitur/fitur.csv", "12 fitur semua citra"], ["hasil/3_fitur/statistik_fitur_latih.csv", "kuartil per kelas + AUC 1 fitur"], ["hasil/4_model/model.pkl", "model (scaler + LR + threshold)"], ["hasil/4_model/bobot_model.csv", "bobot setiap fitur"], ["hasil/5_evaluasi/skor_uji.csv", "skor & status TP/FN/TN/FP tiap citra uji"], ["hasil/5_evaluasi/kinerja_per_sumber.csv", "metrik per rumah sakit"], ["hasil/ringkasan.json", "semua angka ringkas"], ["hasil/demo_paru.html", "halaman ini"]].map((r) => `<tr><td class="l mono small">${r[0]}</td><td class="l small">${r[1]}</td></tr>`).join("")}</table></div></div>
    <div class="card"><h3>Parameter</h3><div class="scroll"><table><tr><th class="l">Nama</th><th>Nilai</th><th class="l">Tahap</th></tr>
@@ -1513,7 +1611,8 @@ log-loss = −[y·ln p + (1−y)·ln(1−p)] = <b>${fmt(ll, 3)}</b>  (makin keci
 }
 
 /* ---------------- render ---------------- */
-const RENDER = { pipa: renderPipa, mia: renderMia, afif: renderAfif, ridlo: renderRidlo, arya: renderArya, wuli: renderWuli, bryan: renderBryan, ujian: renderUjian, dok: renderDok };
+const RENDER0 = { pipa: renderPipa, mia: renderMia, afif: renderAfif, ridlo: renderRidlo, arya: renderArya, wuli: renderWuli, bryan: renderBryan, ujian: renderUjian, dok: renderDok };
+const RENDER = Object.fromEntries(Object.entries(RENDER0).map(([k, f]) => [k, (el) => { f(el); pasangDasar(el, k); renderTex(el); }]));
 function render() {
   renderHeader(); renderTabs();
   const m = $("#main"); m.innerHTML = '<section class="tab" id="tabEl"></section><div id="kodeSlot"></div>';

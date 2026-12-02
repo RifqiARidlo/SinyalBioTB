@@ -1,0 +1,364 @@
+"""Materi penjelasan bersama untuk aplikasi Streamlit (belajar.py, app_uji.py) dan demo HTML (paru/demo.py).
+
+Satu sumber teks supaya kedua pintu masuk TBChestXray berisi penjelasan, rumus, dan simbol yang SAMA.
+Modul ini hanya berisi teks; tidak mengubah pipeline.
+"""
+from __future__ import annotations
+
+from paru import config as C
+
+N = C.TARGET_SIZE
+
+# judul bab tab 'Belajar mendalam' (urutan = DASAR)
+BAB = ["0 · Peta besar", "1 · Data & pHash (Mia)", "2 · Citra = sinyal (Afif)", "3 · CLAHE & Gaussian rinci (Afif)",
+       "4 · Otsu dari nol (Ridlo)", "5 · Kotak toraks (Ridlo)", "6 · Kupas tepi & udara luar (Ridlo)",
+       "7 · Morfologi & pilih 2 paru (Ridlo)", "8 · Isi lubang & QC (Ridlo)", "9 · 12 fitur satu per satu (Arya)",
+       "10 · Logistic regression (Wuli)", "11 · Evaluasi (Bryan)"]
+BAB.insert(9, "8b · Kenapa masker begini? batas bawah, potongan dibuang (Ridlo)")
+BAB.insert(5, "4b · Masking lengkap: rumus per komponen & alasan (Ridlo)")
+
+# ================================================================ dasar & rumus baku (tampil PALING ATAS tiap bab)
+# Urutan sama dengan BAB di belajar.py. Isi: (apa yang mendasari, [rumus LaTeX], arti simbol, sumber baku)
+DASAR = [
+    ("Rantai klasik pengolahan citra: akuisisi → pra-proses → segmentasi → ekstraksi fitur → klasifikasi → evaluasi. "
+     "Setiap tahap adalah fungsi; keluaran satu tahap menjadi masukan tahap berikutnya.",
+     [r"\hat{y} = \mathbf{1}\big[\,p \ge \text{thr}\,\big],\quad p = \sigma\big(g(\,\text{fitur}(\,\text{seg}(\,\text{pra}(\text{citra})))\big)"],
+     "pra = grayscale, resize, CLAHE, Gaussian · seg = Otsu + morfologi · fitur = 12 angka · g = logistic regression · σ = sigmoid.",
+     "Gonzalez & Woods, <i>Digital Image Processing</i> (bab 1: tahap dasar pengolahan citra)."),
+    ("Data latih dan data uji harus <b>terpisah</b>. Gambar kembar (salinan/hasil potong ulang) dideteksi dengan <i>perceptual hash</i>: "
+     "frekuensi rendah DCT menyimpan bentuk global gambar, jadi dua gambar mirip punya bit yang hampir sama.",
+     [r"F(u,v) = \alpha_u\alpha_v\sum_{x=0}^{31}\sum_{y=0}^{31} f(x,y)\cos\frac{(2x+1)u\pi}{64}\cos\frac{(2y+1)v\pi}{64}",
+      r"b_k = \mathbf{1}\big[F_k > \operatorname{median}(F_{8\times 8})\big],\qquad d_H(a,b) = \sum_{k=1}^{64} a_k \oplus b_k"],
+     f"f = citra {C.PHASH_DCT}×{C.PHASH_DCT}; F = koefisien DCT; diambil {C.PHASH_KEEP}×{C.PHASH_KEEP} frekuensi terendah = 64 bit; "
+     f"d_H = jarak Hamming (jumlah bit beda). Kembar bila d_H ≤ {C.HAMMING_MAX}.",
+     "DCT-II: Ahmed, Natarajan & Rao (1974). pHash: Zauner (2010). Pembagian bertingkat (<i>stratified</i>) 80/20."),
+    ("Citra digital = fungsi 2D f(x, y) yang di-<i>sampling</i> (piksel) dan dikuantisasi (0–255). Warna → abu-abu memakai bobot luminans "
+     "karena mata paling peka pada hijau. Resize memakai rata-rata blok (<i>area</i>), yaitu filter lolos-rendah sederhana sebelum <i>downsampling</i>.",
+     [r"Y = 0{,}299\,R + 0{,}587\,G + 0{,}114\,B",
+      r"f_{256}(x,y) = \tfrac{1}{4}\sum_{i=0}^{1}\sum_{j=0}^{1} f_{512}(2x+i,\;2y+j)"],
+     "R, G, B = kanal warna; Y = kecerahan; f₅₁₂ → f₂₅₆ = setiap piksel baru rata-rata blok 2×2.",
+     "ITU-R BT.601 (bobot luminans). Teorema sampling Nyquist–Shannon (alasan dirata-rata dulu sebelum diperkecil)."),
+    ("<b>CLAHE</b>: ekualisasi histogram per petak, dengan histogram dipotong di batas tertentu supaya kontras tidak berlebihan, "
+     "lalu antar-petak diinterpolasi bilinear. <b>Gaussian</b>: konvolusi dengan kernel lonceng untuk meredam noise sebelum Otsu.",
+     [r"s_k = (L-1)\sum_{j=0}^{k} p_{\text{clip}}(j),\qquad \text{batas clip} = \text{clip}\cdot\frac{\text{piksel per petak}}{L}",
+      r"G(x,y) = \frac{1}{2\pi\sigma^2}\,e^{-\frac{x^2+y^2}{2\sigma^2}},\qquad g = f * G"],
+     f"L = 256 level; p_clip = histogram petak setelah dipotong & kelebihannya dibagi rata; clip = {C.CLAHE_CLIP}, petak {C.CLAHE_TILE[0]}×{C.CLAHE_TILE[1]}; "
+     f"σ = {C.SMOOTH_SIGMA} px; * = konvolusi.",
+     "Ekualisasi histogram (Gonzalez & Woods bab 3). CLAHE: Pizer dkk. (1987), Zuiderveld (1994). Filter Gaussian (Gonzalez & Woods bab 3)."),
+    ("Thresholding Otsu: pilih batas t yang membelah histogram menjadi 2 kelas dengan <b>varians antar kelas terbesar</b> "
+     "(sama dengan varians di dalam kelas terkecil). Tidak ada parameter yang disetel; hanya histogram.",
+     [r"w_0(t)=\sum_{i=0}^{t}p(i),\quad \mu_0(t)=\frac{\sum_{i=0}^{t} i\,p(i)}{w_0(t)},\quad w_1 = 1-w_0,\quad \mu_1(t)=\frac{\sum_{i=t+1}^{255} i\,p(i)}{w_1(t)}",
+      r"\sigma_B^2(t) = w_0\,w_1\,(\mu_0-\mu_1)^2,\qquad \sigma_B^2 + \sigma_W^2 = \sigma_T^2,\qquad t^* = \arg\max_t \sigma_B^2(t)"],
+     "p(i) = n(i)/N peluang nilai i; w = proporsi kelas; μ = rata-rata kelas; σ²_B = varians antar kelas (<i>between</i>); "
+     "σ²_W = varians di dalam kelas (<i>within</i>); σ²_T = varians total (tetap).",
+     "Otsu, N. (1979). <i>A threshold selection method from gray-level histograms.</i> IEEE Trans. SMC 9(1):62–66."),
+    ("Proyeksi integral (<i>projection profile</i>): jumlahkan masker tubuh per kolom dan per baris. Kolom/baris yang cukup banyak berisi tubuh "
+     "= daerah toraks. Garis tengah = kolom paling terang (tulang belakang) di tengah kotak.",
+     [r"P_x(x) = \frac{1}{H}\sum_{y} m(x,y),\qquad P_y(y) = \frac{1}{W}\sum_{x} m(x,y)",
+      r"x_0 = \min\{x : P_x(x) > \tau\},\; x_1 = \max\{x : P_x(x) > \tau\},\qquad x_{\text{tengah}} = \arg\max_{x\in[0{,}35,\,0{,}65]} \bar{I}(x)"],
+     f"m = masker tubuh (Otsu 1); τ = {C.PROFILE_THRESHOLD}; Ī(x) = rata-rata kecerahan kolom (dihaluskan 9 kolom) di dalam kotak.",
+     "Analisis proyeksi profil (Gonzalez & Woods, bab representasi & deskripsi); dipakai luas pada segmentasi paru rontgen dada."),
+    ("Analisis konektivitas: daerah gelap yang <b>tersambung ke tepi kotak</b> adalah udara di luar tubuh, bukan paru. "
+     "Erosi memutus jembatan tipis antara paru dan udara luar sebelum komponen diberi label.",
+     [r"A \ominus B = \{\,z \mid (B)_z \subseteq A\,\}\quad\text{(erosi)}",
+      r"\text{udara luar} \iff \text{panjang kontak dengan tepi kotak} > 1{,}0\cdot\sqrt{\text{luas komponen}}"],
+     f"A = masker gelap; B = cakram radius {C.ERODE_RADIUS} px; (B)_z = B digeser ke z. Kupas atas/bawah maks {C.KUPAS_MAKS_ATAS_BAWAH:.0%} tinggi kotak, "
+     f"bingkai {C.KUPAS_BINGKAI} px dianggap gelap.",
+     "Morfologi matematis: Serra (1982), Gonzalez & Woods bab 9. Pelabelan komponen terhubung 8-tetangga (Rosenfeld & Pfaltz, 1966)."),
+    ("Morfologi matematis: <b>closing</b> = dilasi lalu erosi, menutup celah sempit (bayangan iga) tanpa memperbesar bentuk. "
+     "Lalu komponen terhubung diberi label dan dipilih yang terbesar di setiap sisi garis tengah.",
+     [r"A \oplus B = \{\,z \mid (\hat{B})_z \cap A \neq \varnothing\,\},\qquad A \bullet B = (A \oplus B) \ominus B",
+      r"\text{paru}_{\text{sisi}} = \arg\max_{k\,\in\,\text{sisi}} |C_k|,\quad |C_k| \ge 3\%\,N^2,\quad 0{,}15 \le \bar{y}_k / N \le 0{,}85"],
+     f"⊕ = dilasi, ⊖ = erosi, • = closing; B = cakram radius {C.CLOSE_RADIUS} px; C_k = komponen ke-k; |C_k| = luasnya; ȳ_k = pusat baris.",
+     "Serra (1982) <i>Image Analysis and Mathematical Morphology</i>; Gonzalez & Woods bab 9.5 (closing, komponen terhubung)."),
+    ("<b>Isi lubang</b>: latar yang tidak tersambung ke tepi citra adalah lubang, jadi dijadikan paru. "
+     "<b>QC</b> = aturan masuk akal anatomi: harus ada 2 paru dan luasnya wajar.",
+     [r"\text{isi}(A) = A \,\cup\, \big(A^c \setminus \text{komponen } A^c \text{ yang menyentuh tepi}\big)",
+      r"\text{QC lolos} \iff \text{2 paru} \;\wedge\; 0{,}08 \le \frac{|\text{paru}|}{N^2} \le 0{,}55"],
+     "A^c = komplemen (latar); N² = 65.536 piksel.",
+     "Hole filling dengan rekonstruksi morfologis: Soille (2003) <i>Morphological Image Analysis</i>; Gonzalez & Woods bab 9.5.9."),
+    ("Masker akhir adalah hasil berurutan dari aturan bab 4–8. Satu piksel jadi paru hanya bila <b>lolos semua aturan</b>; "
+     "piksel yang hilang bisa dilacak ke aturan pertama yang membuangnya.",
+     [r"\text{paru}(x,y) = [\,I \le t_2\,] \wedge [\text{tidak dikupas}] \wedge [\text{bukan udara luar}] \wedge [\text{di komponen terpilih}] \;(\text{lalu closing + isi lubang})"],
+     "Setiap kurung siku = 1 aturan dari bab 4–8; ∧ = DAN.",
+     "Sama dengan bab 4–8 (Otsu 1979; Serra 1982). Batasan diketahui tercatat di PANDUAN.md bagian <i>Batasan</i>."),
+    ("Fitur statistik orde-1 (median, simpangan baku) dan orde-2 (tekstur GLCM) dari piksel di dalam masker paru, "
+     "setelah dinormalisasi terhadap toraks (z-score) supaya beda kecerahan antar-foto tidak ikut terbaca.",
+     [r"z(x,y) = \frac{I(x,y) - \mu_{\text{toraks}}}{\sigma_{\text{toraks}}},\qquad \text{std} = \sqrt{\tfrac{1}{n}\sum (I-\bar{I})^2}",
+      r"\text{homogen} = \sum_{i,j}\frac{P(i,j)}{1+(i-j)^2},\qquad \text{kasar}(x,y) = \frac{\sqrt{E_{7\times7}[I^2]-E_{7\times7}[I]^2}}{\sigma_{\text{toraks}}}",
+      r"\text{luas} = \frac{|\text{paru}|}{|\text{kotak}|},\qquad \text{asim} = |\,\text{kanan} - \text{kiri}\,|"],
+     f"P(i, j) = GLCM ternormalisasi ({C.GLCM_LEVELS} level, jarak 1 px, 4 arah, dirata-rata); kasar_lokal = persentil ke-90 peta kasar di paru; "
+     f"jendela {C.LOCAL_WIN}×{C.LOCAL_WIN}.",
+     "GLCM & homogenitas: Haralick, Shanmugam & Dinstein (1973) IEEE Trans. SMC 3(6). Statistik orde-1: Gonzalez & Woods bab 11."),
+    ("Logistic regression: kombinasi linear fitur (sudah distandarkan) diubah menjadi peluang dengan sigmoid. "
+     "Bobot dicari dengan meminimalkan <i>log-loss</i> + penalti L2; kelas diberi bobot seimbang.",
+     [r"x'_j = \frac{x_j - \bar{x}_j}{s_j},\qquad s = b + \sum_{j=1}^{12} w_j\,x'_j,\qquad p = \frac{1}{1+e^{-s}}",
+      r"J(w,b) = \frac{1}{2}\lVert w\rVert^2 + C\sum_{n} c_{y_n}\Big[-y_n\ln p_n - (1-y_n)\ln(1-p_n)\Big],\qquad c_k = \frac{N}{2\,N_k}"],
+     f"x̄, s = rata-rata & sd fitur di data latih; C = {C.LR_C}; c_k = bobot kelas <i>balanced</i>; "
+     f"threshold dipilih di data latih supaya sensitivitas ≥ {C.TARGET_SENSITIVITY:.0%}.",
+     "Cox (1958) regresi logistik; Hastie, Tibshirani & Friedman <i>Elements of Statistical Learning</i> bab 4.4; scikit-learn (lbfgs)."),
+    ("Kinerja diukur di data uji yang tidak pernah dilihat saat latihan. AUC = peluang skor TB acak lebih tinggi dari skor Normal acak "
+     "(setara uji Mann–Whitney). Ketidakpastian diukur dengan bootstrap.",
+     [r"\text{AUC} = \frac{1}{n_1 n_0}\sum_{i\in TB}\sum_{j\in N}\Big(\mathbf{1}[s_i > s_j] + \tfrac{1}{2}\mathbf{1}[s_i = s_j]\Big)",
+      r"\text{sensitivitas} = \frac{TP}{TP+FN},\quad \text{spesifisitas} = \frac{TN}{TN+FP},\quad \text{akurasi} = \frac{TP+TN}{n}"],
+     f"s = skor model; n₁, n₀ = jumlah TB dan Normal; selang 95% = persentil 2,5 & 97,5 dari {C.N_BOOTSTRAP} sampel bootstrap.",
+     "Mann & Whitney (1947); Hanley & McNeil (1982) <i>Radiology</i> 143:29–36; Efron (1979) bootstrap."),
+]
+DASAR.insert(5, ("Masker = matriks 0/1. Semua masking = ambang Otsu + logika himpunan (∧ ∨ ¬) + morfologi (erosi, dilasi, closing) "
+                   "+ komponen terhubung, dipandu pengetahuan anatomi: 2 paru, kiri-kanan tulang belakang, dikelilingi dinding dada terang.",
+                   [r"\text{paru} = \text{isi}\Big(\arg\max_{\text{sisi}}\big(\big((([I\le t_2]\wedge K)\wedge\neg\,\text{luar})\setminus\text{udara}\big)\bullet B_6\big)\Big)"],
+                   "I = citra halus; t₂ = Otsu 2; K = kotak toraks; luar = kupas tepi; udara = aturan kontak tepi; • = closing; isi = isi lubang.",
+                   "Otsu (1979); Serra (1982) morfologi matematis; Rosenfeld & Pfaltz (1966) komponen terhubung; Gonzalez & Woods bab 9–10."))
+
+
+# ================================================================ data apa yang dipakai Otsu dan masking?
+# (langkah, data yang masuk, memakai nilai abu-abu piksel?, keluaran)
+ALUR_DATA = [
+    ("Pra-proses (Afif)", "rontgen asli → abu-abu → resize 256×256 (I_resize) → CLAHE → Gaussian", "ya", "I = I_halus, 256×256, nilai 0–255"),
+    ("Otsu 1", "histogram SEMUA 65.536 piksel I", "ya (hanya histogramnya)", "satu angka t₁"),
+    ("M1 tubuh", "setiap piksel I dibandingkan dengan t₁", "ya", "masker m₁ (0/1)"),
+    ("M2 kotak K", "m₁ dihitung per kolom/baris; garis tengah dari rata-rata I per kolom", "garis tengah saja", "kotak K, x_tengah"),
+    ("Otsu 2", "histogram piksel I yang ada DI DALAM K saja", "ya (hanya histogramnya)", "satu angka t₂"),
+    ("M3 gelap G", "setiap piksel I dibandingkan dengan t₂, lalu ∧ K", "ya (TERAKHIR kali)", "masker G (0/1)"),
+    ("M4 kupas tepi", "masker G", "tidak, hanya 0/1", "luar, D"),
+    ("M5 udara luar", "masker D, K", "tidak, hanya 0/1", "A"),
+    ("M6 closing", "masker A", "tidak, hanya 0/1", "S"),
+    ("M7 pilih 2 paru", "potongan S + x_tengah", "tidak: luas & posisi", "2 potongan"),
+    ("M8 isi lubang + QC", "2 potongan", "tidak, hanya 0/1", "masker paru kanan & kiri"),
+    ("Fitur (Arya)", "masker paru + K ditempel di I_resize (SEBELUM CLAHE)", "ya, nilai I_resize", "12 fitur"),
+]
+ALUR_INTI = ("Jawaban singkat: <b>ya, masking memakai data yang sama dengan Otsu</b>, yaitu citra halus I (hasil Afif). "
+             "Otsu sendiri <b>tidak membuat masker</b>; Otsu hanya membaca histogram dan menghasilkan <b>satu angka</b> ambang t. "
+             "Masker dibuat dengan membandingkan <b>setiap piksel I</b> dengan t (M1 dengan t₁, M3 dengan t₂). "
+             "Sesudah M3, nilai abu-abu tidak dipakai lagi: M4–M8 hanya mengolah masker 0/1 (posisi, bentuk, luas). "
+             "Setelah masker paru jadi, Arya menempelkannya ke I_resize (sebelum CLAHE) untuk menghitung 12 fitur.")
+
+# ================================================================ kamus simbol
+# (kelompok, simbol, cara baca, arti)
+SIMBOL = [
+    ("Citra", "I(x, y)", "I di x koma y", "nilai kecerahan piksel di kolom x, baris y; 0 = hitam, 255 = putih. I = citra halus 256×256 (sesudah CLAHE + Gaussian)"),
+    ("Citra", "x, y", "x, y", "x = kolom (0 kiri → 255 kanan), y = baris (0 atas → 255 bawah)"),
+    ("Citra", "I_resize", "I resize", "citra 256×256 sebelum CLAHE; dipakai Arya untuk fitur"),
+    ("Otsu", "i", "i", "satu nilai abu-abu 0–255 (sumbu mendatar histogram)"),
+    ("Otsu", "n(i)", "n dari i", "banyak piksel yang nilainya tepat i (tinggi batang histogram)"),
+    ("Otsu", "N", "N besar", "jumlah piksel yang dihitung: Otsu 1 = 65.536 (seluruh citra), Otsu 2 = isi kotak K"),
+    ("Otsu", "p(i) = n(i)/N", "p dari i", "peluang sebuah piksel bernilai i (histogram yang dinormalkan, totalnya 1)"),
+    ("Otsu", "t, t₁, t₂, t*", "t, t satu, t dua, t bintang", "ambang (threshold). t = yang sedang dicoba; t₁ = hasil Otsu 1; t₂ = hasil Otsu 2; t* = t terbaik"),
+    ("Otsu", "kelas 0 / kelas 1", "", "kelas 0 = piksel ≤ t (gelap); kelas 1 = piksel > t (terang)"),
+    ("Otsu", "n₀, n₁", "n nol, n satu", "banyak piksel kelas 0 dan kelas 1"),
+    ("Otsu", "w₀, w₁", "w nol, w satu (bobot)", "proporsi piksel kelas 0 dan 1: w₀ = n₀/N, w₁ = 1 − w₀"),
+    ("Otsu", "μ₀, μ₁, μ_T", "mu nol, mu satu, mu total", "rata-rata nilai piksel kelas 0, kelas 1, dan semua piksel"),
+    ("Otsu", "σ², σ", "sigma kuadrat, sigma", "σ² = varians (rata-rata kuadrat jarak ke rata-rata); σ = √σ² = simpangan baku"),
+    ("Otsu", "σ²_B", "sigma kuadrat B (between)", "varians ANTAR kelas = w₀·w₁·(μ₀ − μ₁)²: besar bila dua kelompok jauh dan seimbang"),
+    ("Otsu", "σ²_W", "sigma kuadrat W (within)", "varians DI DALAM kelas: kecil bila tiap kelompok seragam"),
+    ("Otsu", "σ²_T", "sigma kuadrat T (total)", "varians semua piksel = σ²_B + σ²_W, tidak bergantung t"),
+    ("Otsu", "η", "eta", "mutu pemisahan σ²_B/σ²_T, 0–1; makin dekat 1 makin bersih"),
+    ("Hitung", "Σ", "sigma besar (jumlah)", "jumlahkan semua suku, misalnya Σ_{i=0..t} p(i) = p(0) + p(1) + … + p(t)"),
+    ("Hitung", "Π", "pi besar (kali)", "kalikan berurutan; di kupas tepi: 1·1·1·0 = 0 → berhenti di piksel terang pertama"),
+    ("Hitung", "argmax", "arg maks", "NILAI t yang membuat rumus terbesar (bukan nilai terbesarnya)"),
+    ("Hitung", "|M|", "nilai mutlak / kardinal M", "untuk masker: banyak piksel bernilai 1 (luas, dalam piksel)"),
+    ("Hitung", "√", "akar", "√|C| = panjang sisi persegi yang luasnya |C|"),
+    ("Masker", "[ syarat ]", "kurung Iverson", "1 bila syarat benar, 0 bila salah. [I ≤ t₂] = 1 untuk piksel gelap"),
+    ("Masker", "m₁, K, G, D, E, A, S", "", "nama masker berurutan: tubuh, kotak, gelap, sesudah kupas, sesudah erosi, tanpa udara, sesudah closing"),
+    ("Masker", "∧", "DAN", "1 bila kedua masker 1 di piksel itu (irisan)"),
+    ("Masker", "∨, ⋁", "ATAU", "1 bila salah satu 1 (gabungan); ⋁ = ATAU untuk banyak suku (mis. 4 arah)"),
+    ("Masker", "¬", "BUKAN", "membalik 0 ↔ 1. ¬luar = piksel yang bukan luar"),
+    ("Masker", "∖", "dikurangi", "A ∖ B = A ∧ ¬B: piksel di A yang tidak di B"),
+    ("Masker", "⋃", "gabungan", "satukan beberapa potongan menjadi satu masker"),
+    ("Morfologi", "B_r", "B r", "cakram (lingkaran penuh) berjari-jari r piksel: B₃ = 7×7, B₆ = 13×13"),
+    ("Morfologi", "⊖", "erosi", "piksel tetap 1 hanya bila SEMUA tetangga di cakram 1 → masker menipis, jembatan tipis putus"),
+    ("Morfologi", "⊕", "dilasi", "piksel jadi 1 bila ADA tetangga di cakram yang 1 → masker menebal, celah tertutup"),
+    ("Morfologi", "•", "closing", "A • B = (A ⊕ B) ⊖ B: dilasi lalu erosi; menutup celah sempit tanpa membesarkan tepi luar"),
+    ("Morfologi", "C_k", "C k", "potongan (komponen terhubung) ke-k: piksel 1 yang saling bersentuhan 8 arah"),
+    ("Morfologi", "T", "T (tepi)", "cincin tepi kotak selebar 2 px = K ∧ ¬(K ⊖ 5×5)"),
+    ("Morfologi", "x̄, ȳ", "x bar, y bar", "pusat massa potongan (rata-rata kolom dan baris pikselnya)"),
+    ("Morfologi", "isi(·)", "isi lubang", "0 yang terkurung penuh oleh 1 dijadikan 1 (binary_fill_holes)"),
+    ("Kotak", "P_x, P_y", "P x, P y", "profil: proporsi piksel tubuh di setiap kolom (P_x) dan baris (P_y), 0–1"),
+    ("Kotak", "τ", "tau", f"batas profil = {C.PROFILE_THRESHOLD}: kolom/baris dengan > 25% tubuh masuk kotak"),
+    ("Kotak", "Ī(x)", "I bar dari x", "rata-rata kecerahan kolom x di dalam kotak; puncaknya = tulang belakang = garis tengah"),
+    ("Kotak", "L, L_max", "L, L maks", "panjang lintasan gelap dari tepi kotak; L_max = batasnya (atas/bawah 15% tinggi kotak)"),
+    ("Logika", "⇔", "jika dan hanya jika", "kedua sisi selalu benar bersamaan"),
+    ("Logika", "∈", "anggota", "i ∈ {0, …, 255}: i salah satu dari 0 sampai 255"),
+]
+
+
+# ================================================================ panduan ujian (tab 'Panduan ujian' di demo dan aplikasi)
+UJIAN_TAHAP = [
+    [
+        "Pipeline",
+        "semua",
+        "Tab Pipeline: 11 tahap untuk 1 gambar (input vs output, matriks, peta selisih, hitungan), funnel semua gambar, pembanding CNN",
+        "Satu alur yang sama untuk setiap gambar"
+    ],
+    [
+        "0 · Data",
+        "Mia",
+        "Tabel sumber, pHash + bit, pasangan kembar, tabel 80/20",
+        "Data bersih, tidak bocor, proporsi kelas terjaga"
+    ],
+    [
+        "1 · Pra-proses",
+        "Afif",
+        "Matriks 8×8 → 4×4, histogram CLAHE + LUT petak, kernel Gaussian",
+        "Citra seragam 256×256 dan kontras cukup untuk Otsu"
+    ],
+    [
+        "2 · Segmentasi",
+        "Ridlo",
+        "Slider Otsu + σ²_B, profil toraks, 5 langkah masker, tabel QC",
+        "Masker paru kanan & kiri yang benar; foto gagal dikeluarkan"
+    ],
+    [
+        "3 · Fitur",
+        "Arya",
+        "Peta z, histogram + median, GLCM + contoh 4×4, peta kekasaran, boxplot",
+        "12 angka bermakna yang membedakan TB dan Normal"
+    ],
+    [
+        "4 · Model",
+        "Wuli",
+        "Tabel suku demi suku, sigmoid, grafik bobot",
+        "Skor peluang TB + threshold sensitivitas 90% dari data latih"
+    ],
+    [
+        "5 · Evaluasi",
+        "Bryan",
+        "Confusion matrix + slider, ROC, AUC manual, tabel per sumber, galeri FN/FP",
+        "Kinerja jujur di data uji; cek model menyontek"
+    ]
+]
+UJIAN_ALUR = ("File PNG → <b>Mia</b> memastikan datanya bersih dan dibagi 80/20 → <b>Afif</b> menyeragamkan (abu-abu, 256×256, CLAHE, Gaussian) "
+              "→ <b>Ridlo</b> memotong paru dengan Otsu → <b>Arya</b> mengukur 12 angka dari paru → <b>Wuli</b> melatih logistic regression "
+              "→ <b>Bryan</b> menilai di data uji: AUC {auc}, sensitivitas {sens}, spesifisitas {spes}, AUC NLM {auc_nlm}.")
+UJIAN_QA = {
+    "Mia": [
+        [
+            "Kenapa data harus dicek kembarnya?",
+            "Kalau foto yang sama (atau hampir sama) masuk latih dan uji, model cukup menghafal. Nilai uji jadi terlalu bagus dan tidak jujur."
+        ],
+        [
+            "Apa itu pHash dan jarak Hamming?",
+            "pHash meringkas foto menjadi 64 bit dari frekuensi rendah DCT (bentuk besar). Hamming = jumlah bit yang berbeda. ≤ 5 dari 64 dianggap kembar."
+        ],
+        [
+            "Kenapa akurasi 83% tidak berarti apa-apa?",
+            "Karena 5 dari 6 foto Normal. Menjawab \"Normal\" terus sudah 83% tanpa menemukan satu TB pun. Perlu sensitivitas dan AUC."
+        ],
+        [
+            "Apa itu stratified?",
+            "Proporsi TB di data latih dan data uji dibuat sama (≈17%), supaya uji mewakili data."
+        ]
+    ],
+    "Afif": [
+        [
+            "Kenapa resize memakai rata-rata, bukan ambil 1 piksel?",
+            "Ambil 1 dari 4 piksel membuang 75% informasi dan menimbulkan aliasing (garis iga jadi patah/pola palsu). Rata-rata 2×2 = filter low-pass sebelum mengecil."
+        ],
+        [
+            "Bagaimana CLAHE bekerja?",
+            "Citra dibagi 8×8 petak. Tiap petak: histogram dipotong di batas 2,0×1024/256 = 8, kelebihannya dibagi rata, lalu CDF dijadikan tabel (LUT). Nilai akhir dicampur dari 4 petak terdekat."
+        ],
+        [
+            "Kenapa histogram dipotong (clip)?",
+            "Tanpa batas, daerah datar (sedikit variasi) akan diperkuat berlebihan sehingga noise ikut terang."
+        ],
+        [
+            "Untuk apa Gaussian?",
+            "Meredam bintik kecil sebelum Otsu. Tanpa Gaussian, piksel gelap pecah menjadi ratusan potongan kecil sehingga paru sulit dipilih."
+        ]
+    ],
+    "Ridlo": [
+        [
+            "Bagaimana Otsu memilih t?",
+            "Mencoba semua t = 0..255 dan menghitung σ²_B = w₀·w₁·(μ₀−μ₁)². t dengan σ²_B terbesar = dua kelompok paling terpisah."
+        ],
+        [
+            "Kenapa Otsu dua kali?",
+            "Otsu 1 memisahkan tubuh dari latar untuk menemukan batas toraks. Otsu 2 di dalam kotak memisahkan paru (gelap) dari tulang/jantung (terang). Satu kali saja akan bercampur dengan latar hitam."
+        ],
+        [
+            "Kenapa lubang diisi?",
+            "Bercak TB terang di dalam paru tidak gelap, jadi Otsu menganggapnya bukan paru. Fill holes memasukkannya kembali; tanpa itu justru bagian sakit yang terbuang."
+        ],
+        [
+            "Bagaimana membedakan paru dari daerah gelap di pinggir foto?",
+            "Dengan kupas tepi: dari setiap sisi kotak toraks berjalan ke dalam; semua piksel gelap sebelum menabrak dinding dada/iga yang terang dibuang. Paru selalu berada di balik dinding dada, jadi tidak terkupas. Tanpa langkah ini 61% masker bocor ke pinggir foto dan AUC uji hanya 0,878 (dengan kupas tepi sekitar 0,95)."
+        ],
+        [
+            "Bagaimana kalau segmentasi gagal?",
+            "Foto tidak dipakai melatih/menilai dan dicatat di segmentasi_gagal.csv. TB lebih sering gagal (sekitar 7%) daripada Normal (sekitar 3%), karena bercak putih membuat paru tidak lagi gelap sehingga Otsu tidak menemukannya utuh. Dalam praktik, foto yang gagal harus dibaca manual oleh dokter."
+        ]
+    ],
+    "Arya": [
+        [
+            "Kenapa fitur diambil sebelum CLAHE?",
+            "CLAHE meratakan kecerahan per petak. Paru yang memutih karena TB bisa dibuat terlihat normal. Kecerahan asli dibutuhkan untuk fitur median."
+        ],
+        [
+            "Kenapa z-score relatif toraks?",
+            "Foto dari mesin berbeda punya terang berbeda. Dibandingkan dengan tubuhnya sendiri, yang tersisa adalah informasi \"paru lebih putih dari biasanya\"."
+        ],
+        [
+            "Apa itu GLCM?",
+            "Tabel yang menghitung berapa kali level kecerahan i bersebelahan dengan level j. Homogenitas tinggi = tetangga mirip = tekstur halus."
+        ],
+        [
+            "Kenapa ada fitur asimetri?",
+            "TB sering mengenai satu paru. Selisih kanan-kiri menangkap ketidakseimbangan itu."
+        ]
+    ],
+    "Wuli": [
+        [
+            "Kenapa standardisasi pakai rata-rata data latih saja?",
+            "Kalau memakai data uji, informasi uji bocor ke model. Uji harus benar-benar asing."
+        ],
+        [
+            "Apa arti bobot negatif?",
+            "Makin besar fitur itu, makin kecil peluang TB. Contoh: homogenitas tinggi (paru halus) → condong Normal."
+        ],
+        [
+            "Untuk apa class_weight balanced?",
+            "TB hanya 1/6 data. Tanpa bobot, model cenderung menjawab Normal. Dengan balanced, kesalahan pada TB dihitung ~3× lebih berat dan Normal ~0,6×."
+        ],
+        [
+            "Kenapa threshold bukan 0,5?",
+            "Untuk skrining TB, TB yang terlewat lebih berbahaya. Threshold dipilih di data latih supaya ≥ 90% TB tertangkap."
+        ]
+    ],
+    "Bryan": [
+        [
+            "Apa beda akurasi dan AUC?",
+            "Akurasi bergantung pada threshold dan proporsi kelas. AUC mengukur kemampuan mengurutkan (TB lebih tinggi dari Normal) di semua threshold."
+        ],
+        [
+            "Bagaimana menghitung AUC manual?",
+            "Bandingkan semua pasangan TB-Normal: 1 bila skor TB lebih tinggi, 0,5 bila seri, 0 bila lebih rendah. Rata-ratanya = AUC."
+        ],
+        [
+            "Kenapa cek per sumber?",
+            "TB banyak dari Belarus, Normal dari RSNA. Model bisa hanya mengenali rumah sakit. Di NLM (punya dua kelas) AUC tetap mirip → model memang melihat paru."
+        ],
+        [
+            "Apa itu selang kepercayaan bootstrap?",
+            "Data uji diambil ulang acak 1.000 kali dengan pengembalian; 95% nilai metrik berada di rentang itu. Menunjukkan seberapa stabil angka kita."
+        ]
+    ]
+}
+UJIAN_TIM = [
+    [
+        "Kenapa tidak memakai deep learning?",
+        "Tujuannya pipeline yang bisa dijelaskan setiap langkahnya. CNN butuh GPU, sulit dijelaskan, dan di dataset ini terbukti mudah belajar asal rumah sakit (DeGrave 2021). Logistic regression bisa dihitung dengan tangan."
+    ],
+    [
+        "Kenapa AUC kalian lebih rendah dari paper (≈0,99)?",
+        "Paper memakai CNN pada citra penuh, dan sebagian kemampuannya diduga berasal dari perbedaan sumber. Kami hanya memakai 12 fitur seluruh paru tanpa zona, dicek per sumber, dan dinilai di data uji yang tidak bocor."
+    ],
+    [
+        "Kalau dipakai di puskesmas, aman?",
+        "Belum. Ini latihan akademik. Threshold disetel untuk menangkap ~90% TB, sehingga banyak Normal ikut dicurigai dan tetap perlu dokter serta tes dahak."
+    ],
+    [
+        "Apa keterbatasan terbesar?",
+        "Fitur dihitung dari paru utuh, sehingga TB kecil di puncak paru bisa tersamarkan; sekitar 7% foto TB dan 3% foto Normal gagal disegmentasi (TB berat paling sering gagal); data dari 3 sumber saja."
+    ]
+]

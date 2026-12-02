@@ -9,6 +9,7 @@ import argparse
 import base64
 import inspect
 import json
+import sys
 from pathlib import Path
 
 import cv2
@@ -24,6 +25,10 @@ from .tahap3_fitur import FEATURE_NAMES, glcm_manual
 from .tahap4_model import langkah_prediksi, muat_model
 from .tahap5_evaluasi import per_sumber
 from .umum import baca_json
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # materi.py & animasi_masking.py ada di folder utama
+import animasi_masking as AM  # noqa: E402
+import materi  # noqa: E402
 
 TEMPLATE = Path(__file__).with_name("demo_template.html")
 
@@ -180,6 +185,20 @@ def rincian_masking(seg: dict) -> dict:
     }
 
 
+def _animasi(pre: dict, seg: dict) -> dict:
+    """Teks adegan + data piksel untuk animasi masking di demo (sama dengan video animasi_masking.py)."""
+    J = AM.jejak(pre, seg)
+    dd = AM.data_demo(J)
+    return {"adegan": AM.adegan(J), "bits": _b64(dd["bits"]), "waktu": _b64(dd["waktu"]), "waktu_maks": dd["waktu_maks"]}
+
+
+def materi_demo() -> dict:
+    """Teks bersama (materi.py) yang juga dipakai aplikasi Streamlit."""
+    return {"bab": materi.BAB, "dasar": [{"dasar": d, "rumus": r, "simbol": s, "sumber": b} for d, r, s, b in materi.DASAR],
+            "simbol": materi.SIMBOL, "alur": materi.ALUR_DATA, "alur_inti": materi.ALUR_INTI,
+            "ujian": {"tahap": materi.UJIAN_TAHAP, "qa": materi.UJIAN_QA, "tim": materi.UJIAN_TIM}}
+
+
 def data_sampel(row: pd.Series, model: dict) -> dict:
     gray, info = baca_abu(row["path"])
     r = proses_lengkap(gray)
@@ -217,6 +236,7 @@ def data_sampel(row: pd.Series, model: dict) -> dict:
                    "intensitas_kolom": [_r(v, 1) for v in bt["intensitas_kolom"]], "cari": [int(v) for v in bt["cari"]]},
         "otsu2": {k2: _r(seg["otsu"][k2]) for k2 in ("t", "w0", "w1", "mu0", "mu1", "eta")},
         "masking": rincian_masking(seg),
+        "animasi": _animasi(pre, seg),
         "n_komponen": seg["n_komponen"], "luas": _r(seg["luas_paru"]), "ok": bool(seg["ok"]), "alasan": seg["alasan"],
         "fitur": {f: _r(v, 5) for f, v in r["fitur"].items()}, "mu_toraks": _r(extra["mu_toraks"], 3),
         "sd_toraks": _r(extra["sd_toraks"], 3), "n_kanan": int(seg["kanan"].sum()), "n_kiri": int(seg["kiri"].sum()),
@@ -282,6 +302,7 @@ def buat_demo(out: Path, df: pd.DataFrame, ringkasan: dict, stat: pd.DataFrame, 
         "auc3": {"tb": s_tb, "normal": s_no},
         "config": {k: getattr(C, k) for k in dir(C) if k.isupper()},
         "kode": kode_sumber(),
+        "materi": materi_demo(),
     }
     D = _bersih(D)
     js = json.dumps(D, ensure_ascii=False, allow_nan=False, separators=(",", ":"), default=lambda o: o.item() if hasattr(o, "item") else str(o))

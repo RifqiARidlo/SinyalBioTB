@@ -31,6 +31,8 @@ from paru.tahap3_fitur import FEATURE_NAMES, arti_fitur  # noqa: E402
 from paru.tahap4_model import langkah_prediksi, muat_model  # noqa: E402
 from paru.tahap5_evaluasi import auc_rank, confusion  # noqa: E402
 from paru.demo import kode_sumber  # noqa: E402
+import belajar  # noqa: E402
+import materi  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent
 HASIL = ROOT / "hasil" if (ROOT / "hasil" / "4_model" / "model.pkl").exists() else ROOT / "hasil_uji"   # hasil_uji = data sintetis
@@ -279,7 +281,7 @@ STT = STAT.set_index("fitur")
 # ---------------------------------------------------------------- sidebar
 with st.sidebar:
     st.title("🫁 TBChestXray")
-    st.caption("Deteksi Tuberkulosis pada Rontgen Dada dengan Segmentasi Paru Otsu, 12 Fitur Statistik-Tekstur, dan Logistic Regression. **Alat belajar, bukan alat diagnosis.**")
+    st.caption("Deteksi Tuberkulosis pada Citra Rontgen Dada dengan Segmentasi Paru Otsu, 12 Fitur Statistik-Tekstur, dan Logistic Regression. **Alat belajar, bukan alat diagnosis.**")
     if HASIL.name == "hasil_uji":
         st.warning("Model dari data SINTETIS: angkanya tidak bermakna medis.")
     st.markdown(f"**Model:** Logistic Regression (C = {M4['C']}, balanced), 12 fitur  \n"
@@ -307,7 +309,7 @@ with st.sidebar:
 
 # ---------------------------------------------------------------- unggah
 st.title("TBChestXray · aplikasi uji")
-st.caption("Deteksi Tuberkulosis pada Rontgen Dada dengan Segmentasi Paru Otsu, 12 Fitur Statistik-Tekstur, dan Logistic Regression, langkah demi langkah.")
+st.caption("Deteksi Tuberkulosis pada Citra Rontgen Dada dengan Segmentasi Paru Otsu, 12 Fitur Statistik-Tekstur, dan Logistic Regression, langkah demi langkah.")
 up = st.file_uploader("Tarik dan lepas (drag-and-drop) satu citra rontgen dada di sini", type=["png", "jpg", "jpeg", "bmp"], key="upload")
 data, nama, label = None, None, None
 if up is not None:
@@ -365,7 +367,12 @@ k2.slider("baris y", 4, N - 5, key="px_y")
 X, Y = st.session_state["px_x"], st.session_state["px_y"]
 
 tabs = st.tabs(["0. Pipeline 11 tahap", "1. Pra-proses (Afif)", "2. Segmentasi Otsu (Ridlo)", "3. Fitur (Arya)",
-                "4. Keputusan LR (Wuli)", "5. Evaluasi AUC & akurasi (Bryan)", "Kelas & kondisi paru", "📚 Belajar mendalam"])
+                "4. Keputusan LR (Wuli)", "5. Evaluasi AUC & akurasi (Bryan)", "Kelas & kondisi paru (Mia)", "📚 Belajar mendalam",
+                "🎓 Panduan ujian"])
+from types import SimpleNamespace  # noqa: E402
+BL = belajar.konteks(A, r, model, THR, STAT, SKOR, R, P, X, Y,
+                     SimpleNamespace(f=f, pc=pc, kotak=kotak, titik=titik, clahe_titik=clahe_titik, gauss_titik=gauss_titik),
+                     nama, bagian, HASIL, ROOT)
 
 # ================================================================ 0. PIPELINE
 sq, rs, cl, hl = A["sq"], pre["resize"], pre["clahe"], pre["halus"]
@@ -457,6 +464,7 @@ TAHAP = [
 ]
 
 with tabs[0]:
+    belajar.dasar_kotak([0])   # dasar & rumus baku paling atas (isi sama dengan demo HTML)
     kunci([[f"{len(TAHAP) + 2} tahap", "urutan sama untuk setiap gambar", ""], ["0–255 → 0/1", "Otsu mengubah abu-abu menjadi masker", "tb"],
            [f(int(seg["paru"].sum()), 0), "piksel paru di masker akhir", "nr"], ["–" if P is None else pc(P["p"]), "peluang TB rontgen ini", "tb" if P and P["keputusan"] == "TB" else "nr"]])
     nama_t = [f"{i + 1} · {t['t']}" for i, t in enumerate(TAHAP)] + ["10 · 12 fitur", "11 · Logistic regression"]
@@ -610,6 +618,7 @@ with tabs[0]:
 
 # ================================================================ 1. PRA-PROSES
 with tabs[1]:
+    belajar.dasar_kotak([2, 3])   # dasar & rumus baku paling atas (isi sama dengan demo HTML)
     kunci([[f"{sq.shape[0]} → {N}", "resize: jumlah piksel tinggal ¼", ""], ["rata-rata 2×2", "bukan ambil 1 piksel (cegah aliasing)", ""],
            [f"clip {int(C.CLAHE_CLIP * 4)}", "CLAHE per petak 32×32 + interpolasi", ""], ["fitur ← resize", "CLAHE dan Gaussian hanya untuk Otsu", "nr"]])
     mudah(["<b>Grayscale</b>: 3 angka warna per titik menjadi 1 angka kecerahan 0–255.",
@@ -679,12 +688,14 @@ with tabs[1]:
 
 # ================================================================ 2. SEGMENTASI
 with tabs[2]:
+    belajar.dasar_kotak([4, 5, 6, 7, 8, 9, 10])   # dasar & rumus baku paling atas (isi sama dengan demo HTML)
     kunci([[f"t₂ = {o2['t']}", "batas gelap Otsu 2 rontgen ini", ""], ["kupas tepi", "buang gelap di luar dinding dada", ""],
            [f"{seg['n_komponen']['paru']} paru", "ditemukan (harus 2)", "ok" if seg["n_komponen"]["paru"] == 2 else "tb"], [pc(seg["luas_paru"]), "luas paru / citra", "nr"]])
     mudah(["Paru terlihat <b>gelap</b> karena berisi udara; tulang dan jantung <b>terang</b>.",
            "Otsu mencoba semua batas t dari 0 sampai 255 dan memilih yang membuat kelompok gelap dan terang paling terpisah.",
            "Otsu 1 di seluruh citra → tubuh dan <b>kotak toraks</b>. Otsu 2 di dalam kotak → paru.",
            "Noise dibersihkan: daerah gelap di luar dinding dada dikupas, potongan kecil dibuang, lubang ditutup."])
+    belajar.materi_masking(BL, "app")    # data yang dipakai, kamus simbol, animasi M1–M8
     st.markdown("**Animasi Otsu: geser t, lihat piksel mana yang dianggap gelap**")
     mode = st.radio("Otsu", ["Otsu 2 · dalam kotak toraks", "Otsu 1 · seluruh citra"], horizontal=True, key="omode")
     o = o2 if mode.startswith("Otsu 2") else o1
@@ -726,7 +737,6 @@ with tabs[2]:
                (overlay(cl, [(seg["kanan"], KANAN), (seg["kiri"], KIRI)], .6), "5 · isi lubang: kanan biru, kiri jingga")]
     for col, (im, cap) in zip(cols, langkah):
         col.image(kotak(im, seg), caption=cap, width="stretch")
-    import belajar  # noqa: E402
     _kp = belajar._komponen_paru(seg)
     _dibuang = _kp["tabel"][_kp["tabel"]["keputusan"] == "dibuang"]
     st.caption("Rumus lengkap setiap masker (M1–M8), arti tiap komponen, dan alasannya: tab 📚 Belajar mendalam → bab 4b Masking lengkap.")
@@ -760,10 +770,15 @@ with tabs[2]:
     else:
         st.error(f"QC gagal: {seg['alasan']}. Di pipeline, citra seperti ini tidak dipakai melatih atau menilai model.")
     st.dataframe(pd.DataFrame(R["tahap2"]).rename(columns={"persen_berhasil": "% berhasil"}), hide_index=True, width="stretch")
+    with st.expander("Batas toraks dari Otsu 1: profil kolom/baris, kotak K, garis tengah (rinci)"):
+        belajar.bab_kotak(BL)
+    with st.expander("Masking lengkap M1–M8: rumus, arti setiap komponen, angka rontgen ini, dan alasannya", expanded=True):
+        belajar.bab_masking(BL, dengan_materi=False)
     kode("ridlo")
 
 # ================================================================ 3. FITUR
 with tabs[3]:
+    belajar.dasar_kotak([11])   # dasar & rumus baku paling atas (isi sama dengan demo HTML)
     if not ada_paru:
         st.warning("Fitur tidak bisa dihitung karena paru kanan atau kiri tidak ditemukan.")
     else:
@@ -796,6 +811,7 @@ with tabs[3]:
 
 # ================================================================ 4. KEPUTUSAN
 with tabs[4]:
+    belajar.dasar_kotak([12])   # dasar & rumus baku paling atas (isi sama dengan demo HTML)
     if P is None:
         st.warning("Tidak ada keputusan: segmentasi gagal.")
     else:
@@ -860,6 +876,7 @@ with tabs[4]:
 
 # ================================================================ 5. EVALUASI
 with tabs[5]:
+    belajar.dasar_kotak([13])   # dasar & rumus baku paling atas (isi sama dengan demo HTML)
     kunci([[f(E["auc"]), "AUC data uji", "ok"], [pc(E["sensitivitas"]), "sensitivitas: TB tertangkap", "tb"], [pc(E["spesifisitas"]), "spesifisitas: Normal benar", "nr"],
            [f(E.get("auc_nlm")), "AUC NLM: tidak menyontek rumah sakit", ""]])
     st.caption(f"Rontgen yang sedang dibuka hanya satu titik. Angka di bawah dihitung dari semua {len(SKOR)} citra uji (hasil/5_evaluasi/skor_uji.csv).")
@@ -891,6 +908,7 @@ with tabs[5]:
 
 # ================================================================ KELAS
 with tabs[6]:
+    belajar.dasar_kotak([1])   # dasar & rumus baku paling atas (isi sama dengan demo HTML)
     sp = {f"{rw['bagian']}{rw['kelas']}": rw["n"] for rw in D0["split"]}
     q = {rw["kelas"]: rw for rw in R["tahap2"] if rw["sumber"] == "SEMUA"}
     src = {}
@@ -916,8 +934,26 @@ with tabs[6]:
 
 # ================================================================ BELAJAR MENDALAM (belajar.py)
 with tabs[7]:
-    import belajar  # noqa: E402
-    from types import SimpleNamespace  # noqa: E402
     belajar.tampilkan(A, r, model, THR, STAT, SKOR, R, P, X, Y,
                       SimpleNamespace(f=f, pc=pc, kotak=kotak, titik=titik, clahe_titik=clahe_titik, gauss_titik=gauss_titik),
                       nama, bagian, HASIL, ROOT)
+
+# ================================================================ PANDUAN UJIAN (isi sama dengan tab 'Panduan ujian' di demo HTML)
+with tabs[8]:
+    st.markdown("Satu baris per tahap: siapa yang menjelaskan, bukti visual mana yang ditunjukkan, dan apa tujuan teknisnya.")
+    st.dataframe(pd.DataFrame(materi.UJIAN_TAHAP, columns=["tahap", "pemilik", "bukti visual (demo HTML)", "tujuan teknis"]),
+                 hide_index=True, width="stretch")
+    st.markdown("**Alur satu kalimat**")
+    st.markdown(materi.UJIAN_ALUR.format(auc=f(E["auc"]), sens=pc(E["sensitivitas"]), spes=pc(E["spesifisitas"]), auc_nlm=f(E.get("auc_nlm"))),
+                unsafe_allow_html=True)
+    kol = st.columns(2)
+    for j, (siapa, qs) in enumerate(materi.UJIAN_QA.items()):
+        with kol[j % 2]:
+            st.markdown(f"**{siapa}**")
+            for q_, a_ in qs:
+                with st.expander(q_):
+                    st.markdown(a_)
+    st.markdown("**Pertanyaan untuk seluruh tim**")
+    for q_, a_ in materi.UJIAN_TIM:
+        with st.expander(q_):
+            st.markdown(a_)

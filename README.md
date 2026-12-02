@@ -1,4 +1,4 @@
-# TBChestXray: Deteksi Tuberkulosis pada Rontgen Dada dengan Segmentasi Paru Otsu, 12 Fitur Statistik-Tekstur, dan Logistic Regression
+# TBChestXray: Deteksi Tuberkulosis pada Citra Rontgen Dada dengan Segmentasi Paru Otsu, 12 Fitur Statistik-Tekstur, dan Logistic Regression
 
 Pipeline sederhana yang setiap langkahnya bisa dijelaskan dan dihitung tangan, tanpa deep learning:
 
@@ -22,6 +22,10 @@ Hasil di data uji (806 citra, tidak dipakai melatih): AUC 0,950, akurasi 88,5%, 
    - menu 1: TBChestXray demo, HTML statis semua tahap (`hasil/demo_paru.html`)
    - menu 2: TBChestXray aplikasi, Streamlit interaktif (`app_uji.py`) di http://localhost:8501
    - menu 3: jalankan pipeline penuh (butuh dataset)
+   - menu 6: video animasi masking M1–M8 (`hasil/video/*.mp4`) untuk presentasi
+
+Demo dan aplikasi berisi penjelasan yang sama (teks di `materi.py`): dasar & rumus baku di setiap tab, data apa yang dipakai
+Otsu dan masking, kamus simbol, animasi masking 14 adegan, masking lengkap M1–M8, dan panduan ujian.
 
 Dataset: [TB Chest Radiography Database](https://www.kaggle.com/datasets/tawsifurrahman/tuberculosis-tb-chest-xray-dataset), ekstrak ke folder `TB_Chest_Radiography_Database/`. Folder `hasil/` sudah berisi model dan demo, jadi aplikasi bisa dicoba tanpa dataset (unggah rontgen sendiri).
 
