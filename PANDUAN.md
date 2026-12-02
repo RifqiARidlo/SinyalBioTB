@@ -19,6 +19,10 @@ Kedua pintu masuk berisi penjelasan yang **sama** (satu sumber teks: `materi.py`
 | 🧪 Simulasi hitung tangan: rontgen mini 28×28, 13 langkah, angka di setiap piksel, klik/pilih piksel → hitungannya | tab Ridlo (klik kotak) | tab 2 Segmentasi + bab 4b (isi x, y) |
 | 🎞️ Simulasi bergerak (▶ Putar): Otsu mencoba t satu per satu, profil dijumlah kolom demi kolom, jendela + bergeser piksel demi piksel (erosi/dilasi/closing), kupas tepi berjalan dari 4 sisi, nomor potongan menyebar, air dari tepi mencari lubang; angka hitungan berubah tiap bingkai | tab Ridlo (▶ Putar, geser bingkai, klik piksel = lompat) | tab 2 Segmentasi + bab 4b (▶ Putar, geser bingkai) |
 | Masking lengkap M1–M8 (rumus per komponen + angka + alasan) | tab Ridlo | tab 2 Segmentasi + bab 4b |
+| 🔎 Data apa yang dipakai + 📖 kamus simbol untuk **Mia, Afif, Arya, Wuli, Bryan** (alur langkah: data masuk → yang dihitung → keluaran; 12–13 simbol per orang) | tab tiap orang | tab 1 Afif, 3 Arya, 4 Wuli, 5 Bryan, Kelas & kondisi paru (Mia) |
+| 🎞️ Simulasi hitung tangan bergerak per orang (data mini, ▶ Putar, geser bingkai, klik kotak = lompat): **Mia** 20 citra mini 8×8 → DCT, bit sidik, Hamming, pasangan identik/mirip, grup, split 80/20 · **Afif** RGB 32×32 → grayscale, resize 2×2, histogram + clip + CDF CLAHE, Gaussian → dan ↓ · **Arya** μ σ toraks, z-score, median, std, GLCM 4 arah, homogenitas, kasar lokal, 12 fitur · **Wuli** 12 citra, standardisasi, gradient descent garis keputusan + loss, sigmoid, threshold · **Bryan** 12 citra uji, confusion matrix, metrik, ROC, AUC pasangan, bootstrap, AUC per sumber | tab tiap orang | tab yang sama (pemutar yang sama persis) |
+| 🖼️ Ilustrasi semua langkah sekaligus (hasil akhir tiap langkah) untuk Mia, Afif, Arya, Wuli, Bryan | tab tiap orang | tab yang sama (expander) |
+| 🖱️ Klik gambar = pilih titik piksel yang diperiksa | tab Pipeline (klik gambar) | semua gambar bertanda kotak merah muda di tab 0–5: klik → slider x, y ikut pindah |
 | 🎓 Panduan ujian (tanya-jawab per orang) | tab Panduan Ujian | tab 🎓 Panduan ujian |
 
 **Video + poster**: menu 6 membuat `hasil\video\masking_<nama>.mp4` (±70 detik, 14 adegan) dan `ilustrasi_masking_<nama>.png` (semua langkah dalam 1 gambar) untuk 2 contoh demo; bisa diputar di PowerPoint,
@@ -72,6 +76,9 @@ Untuk menu 3, dataset Kaggle *Tuberculosis (TB) Chest X-ray Database* ditaruh di
 
 File bersama: `paru/config.py` (semua parameter + alasan), `paru/satu_citra.py` (tahap 1→3 untuk satu citra),
 `run_pipeline.py` (menjalankan semuanya), `app_uji.py` (aplikasi), `belajar.py` (tab Belajar mendalam), `paru/demo.py` + `paru/demo_template.html` (demo).
+Materi belajar (tidak mengubah pipeline): `materi.py` (teks bersama), `simulasi_masking.py` (simulasi Ridlo 28×28),
+`simulasi_tahap.py` (simulasi mini Mia/Afif/Arya/Wuli/Bryan; memanggil fungsi pipeline yang sama dan dicek dengan assert),
+`simulasi_pemutar.js` (satu pemutar untuk demo dan aplikasi), `komponen/klik_citra/` (gambar yang bisa diklik di aplikasi).
 
 ## Hasil saat ini (data uji, 806 citra)
 

@@ -362,3 +362,140 @@ UJIAN_TIM = [
         "Fitur dihitung dari paru utuh, sehingga TB kecil di puncak paru bisa tersamarkan; sekitar 7% foto TB dan 3% foto Normal gagal disegmentasi (TB berat paling sering gagal); data dari 3 sumber saja."
     ]
 ]
+
+
+# ================================================================ per tahap (Mia, Afif, Arya, Wuli, Bryan): data apa masuk/keluar + kamus simbol
+# Isinya dipakai kartu "🔎 Data apa yang dipakai" dan "📖 Kamus simbol" di setiap tab, sama seperti tab Ridlo.
+ALUR_TAHAP = {
+    "mia": {
+        "inti": "Mia bekerja pada <b>file citra utuh</b> (belum ada pra-proses apa pun). Yang dihasilkan bukan citra baru, tetapi "
+                "<b>daftar</b>: citra mana yang dipakai, termasuk grup kembar mana, dan masuk <b>latih</b> atau <b>uji</b>. "
+                "pHash memakai versi kecil 32×32 citra hanya untuk sidik jari; citra itu tidak diteruskan ke tahap lain.",
+        "alur": [
+            ("Inventaris", "folder Normal/ dan Tuberculosis/, metadata.xlsx", "nama file, kelas, sumber, ukuran, kanal", "inventaris_semua.csv"),
+            ("Baca + pHash", "setiap citra → abu-abu → 32×32 → DCT", "8×8 frekuensi rendah → 64 bit", "hash 16 digit heksadesimal"),
+            ("Pasangan kembar", "semua pasangan hash (XOR, hitung bit)", "jarak Hamming ≤ 5", "pasangan_kembar.csv"),
+            ("Identik", "pasangan d = 0 + korelasi thumbnail", "r ≥ 0,999", "citra yang dibuang + alasannya"),
+            ("Grup", "pasangan kembar yang tersisa", "union-find, maks 20 per grup", "nomor grup tiap citra"),
+            ("Bagi 80/20", "citra dipakai + kelas + grup", "StratifiedGroupKFold, seed 42", "pembagian.csv: latih / uji"),
+        ],
+    },
+    "afif": {
+        "inti": "Afif mengubah <b>file citra asli</b> (ukuran dan warna beragam) menjadi citra <b>256×256 abu-abu</b> yang seragam. "
+                "Ada dua keluaran penting: <b>I_resize</b> (sebelum CLAHE, dipakai Arya untuk fitur) dan <b>I_halus</b> "
+                "(sesudah CLAHE + Gauss, dipakai Ridlo untuk Otsu dan masking).",
+        "alur": [
+            ("Grayscale", "citra RGB (B, G, R) atau abu-abu", "Y = 0,299R + 0,587G + 0,114B", "abu-abu 0–255"),
+            ("Resize", "abu-abu ukuran asli", "padding hitam ke persegi, INTER_AREA (rata 2×2)", "I_resize 256×256 → ke Arya"),
+            ("CLAHE", "I_resize", "64 petak, histogram dipotong (clip 2,0), CDF → LUT, interpolasi bilinear", "I_clahe"),
+            ("Gaussian", "I_clahe", "σ = 2 px (13 ketukan), dua lintasan", "I_halus → ke Ridlo"),
+        ],
+    },
+    "arya": {
+        "inti": "Arya memakai <b>masker paru Ridlo</b> (0/1) yang ditempelkan ke <b>I_resize dari Afif</b> (sebelum CLAHE), "
+                "supaya kecerahan asli paru tidak diratakan CLAHE. Hasilnya <b>12 angka</b> per citra.",
+        "alur": [
+            ("μ, σ toraks", "I_resize di dalam kotak K", "rata-rata dan simpangan baku", "μ, σ (khusus citra ini)"),
+            ("z-score", "I_resize, μ, σ", "z = (I − μ)/σ", "peta z"),
+            ("median, std", "z / I_resize di masker paru kanan dan kiri", "nilai tengah, simpangan baku", "4 fitur"),
+            ("GLCM", "I_resize // 8 di masker paru", "pasangan tetangga 4 arah → homogenitas", "2 fitur"),
+            ("kasar lokal", "I_resize, jendela 7×7", "σ lokal / σ toraks, persentil 90", "2 fitur"),
+            ("luas, asimetri", "masker paru, kotak K", "|paru|/|K|, |kanan − kiri|", "4 fitur → total 12 → ke Wuli"),
+        ],
+    },
+    "wuli": {
+        "inti": "Wuli hanya melihat <b>tabel 12 fitur</b> (satu baris per citra) dari Arya, dan <b>hanya baris LATIH</b> dari pembagian Mia. "
+                "Tidak ada piksel yang dibaca lagi. Keluarannya: μ dan σ tiap fitur, 12 bobot + intercept, dan satu threshold.",
+        "alur": [
+            ("Standardisasi", "12 fitur data latih", "x' = (x − μ)/σ, μ dan σ dari latih", "μ, σ disimpan di model"),
+            ("Latih LR", "x' latih + label", "minimalkan log-loss + L2, class_weight balanced", "w (12), b"),
+            ("Skor", "x' satu citra", "s = b + Σ w·x', p = sigmoid(s)", "p 0–1"),
+            ("Threshold", "p data latih yang TB", "terbesar yang masih menangkap ≥ 90% TB", "threshold → model.pkl"),
+        ],
+    },
+    "bryan": {
+        "inti": "Bryan memakai <b>skor p dari model Wuli</b> untuk citra <b>UJI</b> (yang tidak pernah dilihat saat latihan), label "
+                "sebenarnya, threshold Wuli, dan sumber rumah sakit dari Mia. Keluarannya angka kinerja, bukan model baru.",
+        "alur": [
+            ("Confusion", "p, label, threshold", "p ≥ threshold → TB", "TP, FN, TN, FP"),
+            ("Metrik", "TP, FN, TN, FP", "akurasi, sensitivitas, spesifisitas", "angka kinerja"),
+            ("ROC & AUC", "p, label (tanpa threshold)", "semua threshold; semua pasangan TB–Normal", "kurva ROC, AUC"),
+            ("Bootstrap", "p, label", "1.000× ambil ulang dengan pengembalian", "selang 95%"),
+            ("Per sumber", "p, label, sumber", "metrik per rumah sakit", "kinerja_per_sumber.csv"),
+        ],
+    },
+}
+
+SIMBOL_TAHAP = {
+    "mia": [
+        ("f(x, y)", "f di x koma y", "nilai piksel citra kecil yang di-hash"),
+        ("DCT, C(u, v)", "C di u koma v", "koefisien frekuensi: u = frekuensi mendatar, v = tegak; C(0,0) = kecerahan rata-rata"),
+        ("α(k)", "alfa k", "faktor normalisasi DCT: √(1/N) untuk k = 0, √(2/N) untuk lainnya"),
+        ("N", "N", "ukuran sisi citra yang di-DCT (pipeline 32, mini 8)"),
+        ("median", "median", "nilai tengah koefisien frekuensi rendah; batas bit 0/1"),
+        ("bit, hash", "", "bit = [C > median]; hash = deretan bit (pipeline 64 bit)"),
+        ("XOR, ⊕", "eks-or", "1 bila dua bit berbeda, 0 bila sama"),
+        ("d(a, b)", "jarak Hamming", "banyak bit yang berbeda antara hash a dan b"),
+        ("r", "r", "korelasi thumbnail (dinormalkan z); 1 = pola kecerahan identik"),
+        ("union / find", "", "union = gabungkan dua grup; find = cari akar (wakil) grup"),
+        ("80/20, bertingkat", "", "80% latih, 20% uji; proporsi TB sama di kedua sisi"),
+        ("grup bocor", "", "grup kembar yang anggotanya terpecah ke latih dan uji (harus 0)"),
+    ],
+    "afif": [
+        ("R, G, B", "merah, hijau, biru", "intensitas tiap kanal warna 0–255 (OpenCV menyimpan urutan B, G, R)"),
+        ("Y", "Y (luminans)", "kecerahan abu-abu = 0,299R + 0,587G + 0,114B"),
+        ("I_resize", "I resize", "citra 256×256 sesudah resize (sebelum CLAHE); dipakai Arya"),
+        ("n(v), h(v)", "n dari v", "histogram: banyak piksel bernilai v di satu petak"),
+        ("clip", "clip", "batas relatif histogram (2,0); batas = clip × piksel petak / 256"),
+        ("h'(v)", "h aksen", "histogram sesudah dipotong dan kelebihannya dibagi rata"),
+        ("CDF(v)", "fungsi distribusi kumulatif", "jumlah h' dari 0 sampai v"),
+        ("LUT(v)", "tabel peta", "nilai baru untuk nilai lama v = round(CDF·255/N)"),
+        ("σ", "sigma", "lebar kernel Gauss (2 px); makin besar makin halus"),
+        ("k(i)", "k dari i", "bobot Gauss di jarak i dari pusat, jumlah semua bobot = 1"),
+        ("H(x, y)", "H", "hasil lintasan Gauss mendatar (sebelum lintasan tegak)"),
+        ("I_halus", "I halus", "citra sesudah CLAHE + Gauss; dipakai Otsu Ridlo"),
+    ],
+    "arya": [
+        ("K", "kotak toraks", "persegi panjang dari Ridlo (M2) tempat μ dan σ dihitung"),
+        ("μ, σ", "mu, sigma", "rata-rata dan simpangan baku kecerahan di K (citra itu sendiri)"),
+        ("z", "z-score", "(I − μ)/σ: berapa σ lebih terang/gelap dari rata-rata toraks"),
+        ("median", "median", "nilai tengah z di paru"),
+        ("std", "simpangan baku", "√(rata-rata (I − Ī)²) di paru"),
+        ("q", "q", "level GLCM = I // 8 (0–31)"),
+        ("G_θ[a, b]", "G theta", "banyak pasangan tetangga arah θ dengan level a dan b (simetris)"),
+        ("P", "P", "G dinormalkan: G / ΣG"),
+        ("H (homogenitas)", "", "Σ P/(1 + (a − b)²); 1 = semua tetangga sama"),
+        ("σ_lokal", "sigma lokal", "simpangan baku di jendela 7×7 sekitar satu piksel"),
+        ("P90", "persentil 90", "nilai yang dilampaui hanya 10% piksel"),
+        ("|paru| / |K|", "luas relatif", "banyak piksel paru dibagi banyak piksel kotak"),
+        ("asim", "asimetri", "|kanan − kiri|; TB sering hanya di satu sisi"),
+    ],
+    "wuli": [
+        ("x, x'", "x, x aksen", "fitur asli dan fitur terstandar (x − μ)/σ"),
+        ("y", "y", "label: 1 = TB, 0 = Normal"),
+        ("w, b", "bobot, intercept", "parameter yang dipelajari; w > 0 berarti fitur naik → lebih curiga TB"),
+        ("s", "skor linear", "b + Σ w·x'"),
+        ("σ(s), p", "sigmoid, peluang", "1/(1 + e^(−s)): mengubah s menjadi peluang 0–1"),
+        ("e", "e", "bilangan Euler ≈ 2,718"),
+        ("ln", "logaritma natural", "dipakai di log-loss"),
+        ("J", "fungsi rugi", "½‖w‖² + C·Σ s_i·log-loss_i; yang dikecilkan saat belajar"),
+        ("C", "C", "kekuatan regularisasi kebalikan (1,0): makin kecil makin kuat menahan bobot"),
+        ("s_i", "bobot kelas", "class_weight balanced: n / (2·n_kelas); TB yang sedikit dihitung lebih berat"),
+        ("η, ∂J/∂w", "eta, turunan", "besar langkah dan arah penurunan gradien"),
+        ("threshold", "", "batas p untuk menyebut TB; dipilih supaya ≥ 90% TB latih tertangkap"),
+    ],
+    "bryan": [
+        ("TP, FN", "", "TB tertangkap, TB terlewat"),
+        ("TN, FP", "", "Normal benar, Normal dikira TB"),
+        ("akurasi", "", "(TP + TN) / semua"),
+        ("sensitivitas, TPR", "", "TP / (TP + FN): persen TB tertangkap"),
+        ("spesifisitas", "", "TN / (TN + FP): persen Normal benar"),
+        ("FPR", "", "1 − spesifisitas"),
+        ("ROC", "", "kurva TPR vs FPR untuk semua threshold"),
+        ("AUC", "luas di bawah ROC", "peluang skor TB acak > skor Normal acak (seri = ½)"),
+        ("n₁, n₀", "", "banyak TB dan Normal di data uji"),
+        ("peringkat", "", "urutan skor dari terkecil (1) ke terbesar; dipakai rumus Mann-Whitney"),
+        ("bootstrap", "", "ambil ulang n citra acak DENGAN pengembalian, ulangi 1.000×"),
+        ("CI 95%", "selang kepercayaan", "persentil 2,5 sampai 97,5 dari hasil bootstrap"),
+    ],
+}

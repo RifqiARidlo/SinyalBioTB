@@ -30,6 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # materi.py & ani
 import animasi_masking as AM  # noqa: E402
 import materi  # noqa: E402
 import simulasi_masking as SM  # noqa: E402
+import simulasi_tahap as ST  # noqa: E402
 
 TEMPLATE = Path(__file__).with_name("demo_template.html")
 
@@ -203,6 +204,7 @@ def materi_demo() -> dict:
     """Teks bersama (materi.py) yang juga dipakai aplikasi Streamlit."""
     return {"bab": materi.BAB, "dasar": [{"dasar": d, "rumus": r, "simbol": s, "sumber": b} for d, r, s, b in materi.DASAR],
             "simbol": materi.SIMBOL, "alur": materi.ALUR_DATA, "alur_inti": materi.ALUR_INTI,
+            "alur_tahap": materi.ALUR_TAHAP, "simbol_tahap": materi.SIMBOL_TAHAP,
             "ujian": {"tahap": materi.UJIAN_TAHAP, "qa": materi.UJIAN_QA, "tim": materi.UJIAN_TIM}}
 
 
@@ -311,11 +313,14 @@ def buat_demo(out: Path, df: pd.DataFrame, ringkasan: dict, stat: pd.DataFrame, 
         "kode": kode_sumber(),
         "materi": materi_demo(),
         "simulasi": simulasi_demo(),
+        "tahap": ST.semua(df, m["model"], stat),
     }
     D = _bersih(D)
     js = json.dumps(D, ensure_ascii=False, allow_nan=False, separators=(",", ":"), default=lambda o: o.item() if hasattr(o, "item") else str(o))
     js = js.replace("</", "<\\/")
-    body = TEMPLATE.read_text(encoding="utf-8").replace("/*__DATA__*/null", js)
+    pemutar = (Path(__file__).resolve().parents[1] / "simulasi_pemutar.js").read_text(encoding="utf-8")
+    assert "</script" not in pemutar.lower()
+    body = TEMPLATE.read_text(encoding="utf-8").replace("/*__DATA__*/null", js).replace("/*__PEMUTAR__*/", pemutar)
     full = ('<!doctype html>\n<html lang="id">\n<head>\n<meta charset="utf-8">\n'
             '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n</head>\n<body>\n'
             + body + "\n</body>\n</html>\n")

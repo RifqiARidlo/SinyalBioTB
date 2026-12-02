@@ -274,6 +274,7 @@ pre.code { font-family: var(--f-mono); font-size: .78rem; line-height: 1.55; bac
   </div>
 </div>
 
+<script>/*__PEMUTAR__*/</script>
 <script type="application/json" id="data">/*__DATA__*/null</script>
 <script>
 "use strict";
@@ -845,6 +846,32 @@ function kamusCard() {
   }
   return `<details class="card"><summary>📖 Kamus simbol: setiap simbol di rumus Otsu dan masking, cara membacanya, dan artinya (${M.simbol.length} simbol)</summary>
     <div class="scroll" style="margin-top:8px"><table><tr><th class="l">Simbol</th><th class="l">Cara baca</th><th class="l">Arti</th></tr>${rows}</table></div></details>`;
+}
+/* ---- materi per tahap (Mia, Afif, Arya, Wuli, Bryan): alur data, kamus simbol, simulasi bergerak, ilustrasi (simulasi_pemutar.js) ---- */
+const NAMA_TAHAP = { mia: "Mia", afif: "Afif", arya: "Arya", wuli: "Wuli", bryan: "Bryan" };
+function alurTahapCard(k) {
+  const A = D.materi && D.materi.alur_tahap && D.materi.alur_tahap[k]; if (!A) return "";
+  return `<div class="card"><h3>🔎 Data apa yang dipakai ${NAMA_TAHAP[k]}?</h3><p>${A.inti}</p>
+    <div class="alur">${A.alur.map((r, i) => `<span class="${i === 0 ? "pakai" : ""}">${esc(r[0])}</span>`).join("<b>→</b>")}</div>
+    <div class="scroll"><table><tr><th class="l">Langkah</th><th class="l">Data yang masuk</th><th class="l">Yang dihitung</th><th class="l">Keluaran</th></tr>
+    ${A.alur.map((r) => `<tr><td class="l"><b>${esc(r[0])}</b></td><td class="l small">${esc(r[1])}</td><td class="l small">${esc(r[2])}</td><td class="l small">${esc(r[3])}</td></tr>`).join("")}</table></div></div>`;
+}
+function kamusTahapCard(k) {
+  const S0 = D.materi && D.materi.simbol_tahap && D.materi.simbol_tahap[k]; if (!S0) return "";
+  return `<details class="card"><summary>📖 Kamus simbol ${NAMA_TAHAP[k]}: cara membaca dan artinya (${S0.length} simbol)</summary>
+    <div class="scroll" style="margin-top:8px"><table><tr><th class="l">Simbol</th><th class="l">Cara baca</th><th class="l">Arti</th></tr>${S0.map(([sy, b, a]) => `<tr><td class="l mono"><b>${esc(sy)}</b></td><td class="l small">${esc(b)}</td><td class="l small">${esc(a)}</td></tr>`).join("")}</table></div></details>`;
+}
+const SP_INST = {};
+function pasangTahap(el, k) {
+  const T = D.tahap && D.tahap[k]; if (!T || !window.SP) return;
+  const a = el.querySelector(".card.dasar") || el.querySelector(".mudah") || el.querySelector(".tabhead"); if (!a) return;
+  a.insertAdjacentHTML("afterend", `<div class="tahapblok">${alurTahapCard(k)}${kamusTahapCard(k)}
+    <div class="card"><h3>🧪 Simulasi hitung tangan bergerak · ${esc(T.judul)}</h3><div id="sp_${k}"></div></div>
+    <details class="card"><summary>🖼️ Ilustrasi semua langkah sekaligus (${T.langkah.length} langkah, hasil akhir tiap langkah)</summary><div id="spg_${k}" style="margin-top:8px"></div></details></div>`);
+  if (SP_INST[k]) SP_INST[k].stop();
+  state.sp ||= {}; state.sp[k] ||= { i: 0, f: null, laju: "sedang" };
+  SP_INST[k] = SP.pasang(el.querySelector("#sp_" + k), T, { keadaan: state.sp[k] });
+  SP.galeri(el.querySelector("#spg_" + k), T);
 }
 const WR = { gelap: [40, 120, 255], luar: [255, 60, 140], kand: [40, 200, 120], udara: [255, 60, 60], kecil: [140, 140, 140], tepi: [255, 211, 77], closing: [40, 220, 220], pilih: [255, 170, 40], buang: [120, 120, 120], isi: [255, 255, 255], kanan: [80, 80, 235], kiri: [235, 140, 50] };
 let animTimer = null;
@@ -1793,7 +1820,7 @@ log-loss = −[y·ln p + (1−y)·ln(1−p)] = <b>${fmt(ll, 3)}</b>  (makin keci
 
 /* ---------------- render ---------------- */
 const RENDER0 = { pipa: renderPipa, mia: renderMia, afif: renderAfif, ridlo: renderRidlo, arya: renderArya, wuli: renderWuli, bryan: renderBryan, ujian: renderUjian, dok: renderDok };
-const RENDER = Object.fromEntries(Object.entries(RENDER0).map(([k, f]) => [k, (el) => { f(el); pasangDasar(el, k); renderTex(el); }]));
+const RENDER = Object.fromEntries(Object.entries(RENDER0).map(([k, f]) => [k, (el) => { f(el); pasangDasar(el, k); pasangTahap(el, k); renderTex(el); }]));
 function render() {
   renderHeader(); renderTabs();
   const m = $("#main"); m.innerHTML = '<section class="tab" id="tabEl"></section><div id="kodeSlot"></div>';
