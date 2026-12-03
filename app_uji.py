@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import altair as alt
 import cv2
 import matplotlib
 import numpy as np
@@ -27,7 +28,7 @@ from paru import config as C  # noqa: E402
 from paru.satu_citra import proses_lengkap  # noqa: E402
 from paru.tahap1_praproses import clahe_satu_petak, grayscale, kernel_gauss, resize_tetangga  # noqa: E402
 from paru.tahap2_segmentasi import otsu  # noqa: E402
-from paru.tahap3_fitur import FEATURE_NAMES, arti_fitur  # noqa: E402
+from paru.tahap3_fitur import FEATURE_NAMES, arti_fitur, glcm_manual  # noqa: E402
 from paru.tahap4_model import langkah_prediksi, muat_model  # noqa: E402
 from paru.tahap5_evaluasi import auc_rank, confusion  # noqa: E402
 from paru.demo import kode_sumber  # noqa: E402
@@ -316,7 +317,7 @@ elif pilih != "(tidak ada)":
     p_ = HOLDOUT / pilih
     data, nama, label = p_.read_bytes(), p_.name, p_.parent.name
 if data is None:
-    st.info("Unggah satu citra atau pilih dari daftar di samping. Aplikasi menampilkan 11 tahap pipeline (input vs output, "
+    st.info("Unggah satu citra atau pilih dari daftar di samping. Aplikasi menampilkan 14 tahap pipeline (input vs output, "
             "matriks, rumus, hitungan), pra-proses, segmentasi Otsu, 12 fitur, keputusan logistic regression, "
             "dan evaluasi AUC/akurasi, memakai kode yang sama persis dengan pipeline.")
     st.stop()
@@ -364,7 +365,7 @@ k1.slider("Titik yang diperiksa: kolom x (dipakai semua tab untuk matriks dan hi
 k2.slider("baris y", 4, N - 5, key="px_y")
 X, Y = st.session_state["px_x"], st.session_state["px_y"]
 
-tabs = st.tabs(["0. Pipeline 11 tahap", "1. Pra-proses (Afif)", "2. Segmentasi Otsu (Ridlo)", "3. Fitur (Arya)",
+tabs = st.tabs(["0. Pipeline 14 tahap", "1. Pra-proses (Afif)", "2. Segmentasi Otsu (Ridlo)", "3. Fitur (Arya)",
                 "4. Keputusan LR (Wuli)", "5. Evaluasi AUC & akurasi (Bryan)", "Kelas & kondisi paru", "📚 Belajar mendalam"])
 
 # ================================================================ 0. PIPELINE
@@ -456,10 +457,387 @@ TAHAP = [
          rumus="isi lubang: daerah 0 yang tidak tersambung ke tepi → 1", hitung=hit_mask(seg["dua_terbesar"], seg["paru"])),
 ]
 
+
+# ================================================================ TAHAP 10-13 (Arya): fitur dipecah per langkah
+LEV = 256 // C.GLCM_LEVELS          # 8: lebar satu level GLCM
+HEX_KANAN, HEX_KIRI = "#5050eb", "#eb8c32"
+
+
+def jendela(cx: int, cy: int, n: int) -> tuple[int, int]:
+    """Pojok kiri-atas potongan n x n yang berpusat di (cx, cy), tidak keluar citra."""
+    return int(np.clip(cx - n // 2, 0, N - n)), int(np.clip(cy - n // 2, 0, N - n))
+
+
+def sel_klik(key: str):
+    """Sel (x, y) yang terakhir diklik di heatmap `key`, atau None."""
+    try:
+        pts = st.session_state[key]["selection"]["klik"]
+    except (KeyError, TypeError):
+        return None
+    return (int(pts[0]["x"]), int(pts[0]["y"])) if pts else None
+
+
+def grid_df(x0, y0, nilai, teks, terang=None, redup=None, sorot=None, pusat=None, info=None) -> pd.DataFrame:
+    ny, nx = nilai.shape
+    return pd.DataFrame([{"x": x0 + j, "y": y0 + i, "v": float(nilai[i, j]), "t": teks[i][j],
+                          "tc": "#111111" if terang is not None and terang[i, j] else "#ffffff",
+                          "redup": bool(redup[i, j]) if redup is not None else False,
+                          "sorot": bool(sorot[i, j]) if sorot is not None else False,
+                          "pusat": pusat == (x0 + j, y0 + i), "info": "" if info is None else info[i][j]}
+                         for i in range(ny) for j in range(nx)])
+
+
+def peta_klik(df: pd.DataFrame, key: str, warna, domain, sel: int = 24, judul_x="x (kolom)", judul_y="y (baris)") -> None:
+    """Heatmap yang bisa diklik. Bingkai kuning = sorot, bingkai merah = sel terpilih. Hasil klik: sel_klik(key)."""
+    nx, ny = df["x"].nunique(), df["y"].nunique()
+    enc = dict(x=alt.X("x:O", title=judul_x, axis=alt.Axis(labelAngle=0, labelFontSize=9, labelOverlap=True)),
+               y=alt.Y("y:O", title=judul_y, axis=alt.Axis(labelFontSize=9, labelOverlap=True)))
+    base = alt.Chart(df)
+    lapis = [base.mark_rect().encode(**enc, color=alt.Color("v:Q", scale=alt.Scale(domain=list(domain), range=list(warna), clamp=True), legend=None),
+                                     opacity=alt.condition("datum.redup", alt.value(.3), alt.value(1.0))),
+             base.transform_filter("datum.sorot").mark_rect(filled=False, stroke="#ffd23c", strokeWidth=2.5).encode(**enc),
+             base.transform_filter("datum.pusat").mark_rect(filled=False, stroke="#ff4d6d", strokeWidth=3.5).encode(**enc)]
+    if df["t"].astype(str).str.len().max() > 0:
+        lapis.append(base.mark_text(fontSize=10 if sel >= 30 else 9 if sel >= 22 else 7).encode(**enc, text="t:N", color=alt.Color("tc:N", scale=None)))
+    klik = alt.selection_point(name="klik", fields=["x", "y"], on="click", clear=False)
+    lapis.append(base.mark_rect(fill="#ffffff", fillOpacity=0.001, cursor="pointer")
+                 .encode(**enc, tooltip=[alt.Tooltip("x:O"), alt.Tooltip("y:O"), alt.Tooltip("info:N", title="nilai")]).add_params(klik))
+    st.altair_chart(alt.layer(*lapis).properties(width=nx * sel, height=ny * sel), on_select="rerun", key=key)
+
+
+def peta_z() -> np.ndarray:
+    zz = np.clip((ex["z"] + 2.5) / 5, 0, 1)
+    zm = np.dstack([zz * 232 + (1 - zz) * 47, zz * 64 + (1 - zz) * 107, zz * 127 + (1 - zz) * 240]).astype(np.uint8)
+    zm[~seg["paru"]] = (rs[~seg["paru"]] * .3).astype(np.uint8)[:, None]
+    return zm
+
+
+def batas_kasar() -> float:
+    return max(float(np.percentile(ex["kasar"][seg["paru"]], 99)), 1e-6)
+
+
+def peta_kasar_rgb() -> np.ndarray:
+    kk = np.clip(ex["kasar"] / batas_kasar(), 0, 1)
+    km = (np.dstack([kk, kk ** 2, .25 * (1 - kk)]) * 255).astype(np.uint8)
+    km[~seg["paru"]] = (rs[~seg["paru"]] * .3).astype(np.uint8)[:, None]
+    return km
+
+
+# ---------------------------------------------------------------- pembantu tahap 10-13
+def judul(t: str, isi: str) -> None:
+    st.subheader(t)
+    st.caption("paru/tahap3_fitur.py · Arya")
+    st.markdown(isi)
+
+
+def klik_grid(nilai_warna: np.ndarray, warna, domain, nama_key: str, sorot_r: int = 0, teks_gelap: bool = False) -> tuple[int, int]:
+    """Potongan 9x9 di sekitar titik slider yang bisa diklik. Angka = piksel resize, warna = nilai_warna.
+    Mengembalikan piksel yang dipilih (awal: titik slider)."""
+    n_ = 9
+    x0, y0 = jendela(X, Y, n_)
+    key = f"{nama_key}_{nama}_{x0}_{y0}"
+    cx, cy = sel_klik(key) or (X, Y)
+    sub = rs[y0:y0 + n_, x0:x0 + n_]
+    nv = nilai_warna[y0:y0 + n_, x0:x0 + n_]
+    sor = None
+    if sorot_r:
+        sor = np.zeros((n_, n_), bool)
+        sor[max(0, cy - sorot_r - y0):max(0, cy + sorot_r + 1 - y0), max(0, cx - sorot_r - x0):max(0, cx + sorot_r + 1 - x0)] = True
+    terang = (nv - domain[0]) / (domain[-1] - domain[0]) > .7 if teks_gelap else None
+    peta_klik(grid_df(x0, y0, nv, [[str(int(v)) for v in row] for row in sub], terang=terang, redup=~seg["paru"][y0:y0 + n_, x0:x0 + n_],
+                      sorot=sor, pusat=(cx, cy), info=[[f"piksel {int(a)}" for a in row] for row in sub]), key, warna, domain, sel=30)
+    return cx, cy
+
+
+# ---------------------------------------------------------------- 10 · z-score
+def tahap_z() -> None:
+    kot, z, mu, sd, F = seg["kotak"], ex["z"], ex["mu_toraks"], ex["sd_toraks"], r["fitur"]
+    judul("Tahap 10 · z-score relatif toraks",
+          "Setiap foto punya terang yang berbeda. Kecerahan paru dibandingkan dengan rata-rata **tubuhnya sendiri** (kotak toraks), "
+          "jadi yang dinilai adalah \"paru lebih putih dari tubuhnya atau tidak\".")
+    kunci([[f(mu, 1), "μ: rata-rata kotak toraks", ""], [f(sd, 1), "σ: simpangan baku kotak toraks", ""],
+           [f(F["kanan_median"], 2), "median z paru kanan", "nr"], [f(F["kiri_median"], 2), "median z paru kiri", "nr"]])
+    mudah(["Hitung rata-rata (μ) dan simpangan baku (σ) semua piksel di kotak toraks.",
+           "Setiap piksel paru diubah menjadi <b>z = (piksel − μ) / σ</b>.",
+           "z &lt; 0: lebih gelap dari tubuh (paru berisi udara, normal). z &gt; 0: lebih terang (bisa bercak atau cairan).",
+           "Dari setiap paru diambil <b>median z</b> (nilai tengah) sebagai fitur."])
+    a1, a2 = st.columns(2)
+    with a1:
+        st.image(titik(kotak(peta_z(), seg, False), X, Y), caption="z-score di dalam paru", width="stretch")
+        legenda([("box", PINK, "lebih terang dari toraks (z > 0)"), ("box", NBLUE, "lebih gelap (z < 0)"), ("ring", "#ffd23c", "kotak toraks")])
+    with a2:
+        st.markdown("**Klik satu kotak** (angka = nilai piksel, warna = z)")
+        cx, cy = klik_grid(np.clip(z, -2.5, 2.5), [NBLUE, "#26305f", PINK], [-2.5, 0, 2.5], "zk")
+        v = int(rs[cy, cx])
+        st.code(f"μ = {f(mu, 2)},  σ = {f(sd, 2)}   (dari {f(int(kot.sum()), 0)} piksel kotak toraks)\n"
+                f"piksel (x={cx}, y={cy}) = {v}\n"
+                f"z = ({v} − {f(mu, 2)}) / {f(sd, 2)} = {f((v - mu) / sd, 3)}\n"
+                + ("(di dalam paru)" if seg["paru"][cy, cx] else "(di luar paru, tidak dihitung)"), language=None)
+    st.markdown("**Histogram z per paru dan median**")
+    h1, h2 = st.columns(2)
+    for col, side in ((h1, "kanan"), (h2, "kiri")):
+        with col:
+            fig, ax = gambar(5.5, 2.3)
+            ax.hist(np.clip(z[seg[side]], -3, 3), bins=60, range=(-3, 3), color="#7d8fff")
+            ax.axvline(F[f"{side}_median"], color=PINK, lw=2)
+            ax.set_title(f"paru {side}: median z = {f(F[f'{side}_median'], 3)}", fontsize=9)
+            ax.set_xlabel("z")
+            tampil(fig)
+    legenda([("box", "#7d8fff", "jumlah piksel per nilai z"), ("line", PINK, "median z (fitur)")])
+    st.code("median = nilai tengah setelah semua z diurutkan (tidak terpengaruh beberapa piksel ekstrem)", language=None)
+
+
+# ---------------------------------------------------------------- 11 · GLCM
+def contoh4() -> tuple[int, int]:
+    """Potongan 4x4 di paru kanan dengan level (piksel // 64) paling beragam: cara yang sama dengan demo HTML."""
+    q = rs // 64
+    ys, xs = np.where(cv2.erode(seg["kanan"].astype(np.uint8), np.ones((9, 9), np.uint8)) > 0)
+    if not len(ys):
+        ys, xs = np.nonzero(seg["kanan"])
+    best = (-1, int(np.clip(Y - 1, 0, N - 4)), int(np.clip(X - 1, 0, N - 4)))
+    for yy, xx in zip(ys[::7], xs[::7]):
+        w4 = q[yy - 1:yy + 3, xx - 1:xx + 3]
+        if w4.shape == (4, 4):
+            best = max(best, (len(np.unique(w4)) * 100 + int(np.abs(np.diff(w4.astype(int), axis=1)).sum()), int(yy) - 1, int(xx) - 1))
+    return best[2], best[1]
+
+
+def gambar_glcm4(asli: np.ndarray, lv: np.ndarray, M: np.ndarray, G: np.ndarray) -> None:
+    """Empat panel: piksel asli → pasangan kiri→kanan → rekap satu arah M → G simetris = M + Mᵀ."""
+    from matplotlib.patches import FancyBboxPatch
+    fig, axs = plt.subplots(1, 4, figsize=(15, 4.3), facecolor=BG, gridspec_kw={"width_ratios": [1, 1, 1.1, 1.15]})
+
+    def kisi(ax, a, vmax, jdl, bawah):
+        ax.imshow(a, cmap="gray", vmin=0, vmax=vmax)
+        for (yy, xx), v in np.ndenumerate(a):
+            ax.text(xx, yy, str(int(v)), ha="center", va="center", fontsize=10, fontweight="bold", color="black" if v > vmax / 2 else "white")
+        for k in range(5):
+            ax.axhline(k - .5, color=BG, lw=3)
+            ax.axvline(k - .5, color=BG, lw=3)
+        ax.set_xticks([])
+        ax.set_yticks([])
+        for sp in ax.spines.values():
+            sp.set_color(GRID)
+        ax.set_title(jdl, color=FG, fontsize=9, fontweight="bold", pad=8)
+        ax.set_xlabel(bawah, color=FG, fontsize=7)
+
+    kisi(axs[0], asli, 255, "1 · Piksel asli 4×4", "nilai 0–255 dari citra resize")
+    kisi(axs[1], lv, 3, "2 · Pasangan kiri → kanan (0°)", "level = piksel // 64 · 4 baris × 3 = 12 pasangan")
+    for yy in range(4):
+        for xx in range(3):
+            axs[1].annotate("", xy=(xx + .8, yy), xytext=(xx + .2, yy), arrowprops=dict(arrowstyle="-|>", color=PINK, lw=2.2))
+
+    ax = axs[2]
+    ax.set_facecolor(BG)
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    ax.set_xticks([])
+    ax.set_yticks([])
+    for sp in ax.spines.values():
+        sp.set_color(GRID)
+    ax.set_title("3 · Rekap satu arah (M)", color=FG, fontsize=9, fontweight="bold", pad=8)
+    ax.set_xlabel("mencatat berapa kali pasangan (i, j) muncul", color=FG, fontsize=7)
+    items = [(i, j, int(M[i, j])) for i in range(4) for j in range(4) if M[i, j]]
+    ncol = 2 if len(items) <= 6 else 3
+    nrow = int(np.ceil(len(items) / ncol))
+    w, h = .9 / ncol, min(.26, .9 / max(nrow, 1))
+    for k, (i, j, c) in enumerate(items):
+        rr, cc = divmod(k, ncol)
+        cx_, cy_ = .05 + w * (cc + .5), .95 - (.9 / max(nrow, 1)) * (rr + .5)
+        ax.add_patch(FancyBboxPatch((cx_ - w * .44, cy_ - h * .42), w * .88, h * .84, boxstyle="round,pad=0.008", fc="#1c2452", ec="#6f8bff", lw=1.2))
+        ax.text(cx_, cy_ + h * .1, f"({i},{j}) = {c}", ha="center", va="center", fontsize=10 if ncol == 2 else 8.5, fontweight="bold", color="white")
+        ax.text(cx_, cy_ - h * .22, f"dari pasangan {i}→{j}", ha="center", va="center", fontsize=6, color="#aab3dc")
+
+    ax = axs[3]
+    gmx = max(int(G.max()), 1)
+    im = np.zeros((4, 4, 3))
+    for (i, j), v in np.ndenumerate(G):
+        t = v / gmx
+        im[i, j] = (np.array([28, 36, 82]) * (1 - t) + np.array([232, 64, 190]) * t) / 255 if v else np.array([28, 36, 82]) / 255
+    ax.imshow(im)
+    for (i, j), v in np.ndenumerate(G):
+        ax.text(j, i, str(int(v)), ha="center", va="center", fontsize=10, fontweight="bold", color="white")
+    for k in range(5):
+        ax.axhline(k - .5, color=BG, lw=3)
+        ax.axvline(k - .5, color=BG, lw=3)
+    for k in range(4):
+        ax.add_patch(plt.Rectangle((k - .42, k - .42), .84, .84, fill=False, ec=GOOD, lw=1.8, ls="--", zorder=6))
+    ax.set_xticks(range(4))
+    ax.set_yticks(range(4))
+    ax.xaxis.tick_top()
+    ax.xaxis.set_label_position("top")
+    ax.set_xlabel("j", color=FG, fontsize=9, fontweight="bold")
+    ax.set_ylabel("i", color=FG, fontsize=9, fontweight="bold", rotation=0, labelpad=6)
+    ax.tick_params(colors=FG, length=0, labelsize=8)
+    for sp in ax.spines.values():
+        sp.set_visible(False)
+    ax.set_title("4 · G simetris (G = M + Mᵀ)", color=FG, fontsize=9, fontweight="bold", pad=28)
+
+    fig.tight_layout(w_pad=4.5, rect=(0, .06, 1, .93))
+    for k in range(3):
+        p1, p2 = axs[k].get_position(), axs[k + 1].get_position()
+        fig.text((p1.x1 + p2.x0) / 2 - (.012 if k == 2 else 0), (p1.y0 + p1.y1) / 2, "→", ha="center", va="center", fontsize=16, color="#a678ff", fontweight="bold")
+    p4 = axs[3].get_position()
+    fig.text((p4.x0 + p4.x1) / 2, .03, f"ditambah transpose (bolak-balik) → total {int(G.sum())} pasangan", ha="center", color=FG, fontsize=7)
+    st.pyplot(fig, clear_figure=True)
+    plt.close(fig)
+
+
+def tahap_glcm() -> None:
+    F = r["fitur"]
+    judul("Tahap 11 · GLCM: pasangan piksel bertetangga",
+          f"GLCM (*Gray-Level Co-occurrence Matrix*) menghitung **berapa kali level i bersebelahan dengan level j**. "
+          f"Program memakai level = piksel // {LEV} ({C.GLCM_LEVELS} level), jarak 1 piksel, 4 arah, hanya di dalam paru. "
+          "Diagonal terang = tetangga mirip = tekstur halus.")
+    kunci([[f(F["kanan_glcm_homogen"], 3), "homogenitas paru kanan", ""], [f(F["kiri_glcm_homogen"], 3), "homogenitas paru kiri", ""],
+           [f"{C.GLCM_LEVELS} level", f"piksel // {LEV}", ""], ["4 arah", "0°, 45°, 90°, 135°, lalu dirata-rata", ""]])
+    x0, y0 = contoh4()
+    asli = rs[y0:y0 + 4, x0:x0 + 4].astype(int)
+    lv = asli // 64
+    M = np.zeros((4, 4), int)
+    for yy in range(4):
+        for xx in range(3):
+            M[lv[yy, xx], lv[yy, xx + 1]] += 1
+    G = glcm_manual(lv, 4)["G"]                 # fungsi asli program: sama dengan M + Mᵀ
+    st.markdown(f"**Contoh manual GLCM 4×4** (dari paru kanan, x = {x0}, y = {y0}; supaya kecil dipakai 4 level = piksel // 64)")
+    gambar_glcm4(asli, lv, M, G)
+    tot = int(G.sum())
+    hom = [f"{int(G[i, j])}/{1 + (i - j) ** 2}" for i in range(4) for j in range(4) if G[i, j]]
+    kon = [f"{int(G[i, j])}·{(i - j) ** 2}" for i in range(4) for j in range(4) if G[i, j]]
+    hasil = glcm_manual(lv, 4)
+    st.code(f"4 baris × 3 pasangan × 2 (simetris) = {tot} pasangan → P(i,j) = G(i,j) / {tot}\n"
+            f"homogenitas = Σ P(i,j) / (1 + (i − j)²) = ({' + '.join(hom)}) / {tot} = {f(hasil['glcm_homogen'], 3)}\n"
+            f"kontras     = Σ P(i,j) · (i − j)²       = ({' + '.join(kon)}) / {tot} = {f(hasil['glcm_kontras'], 3)}", language=None)
+    st.caption("Kotak hijau putus-putus = diagonal (i = j): pasangan bertetangga yang levelnya sama, bobotnya 1. Makin jauh dari diagonal, bobotnya makin kecil.")
+
+    st.markdown(f"**GLCM asli** ({C.GLCM_LEVELS} × {C.GLCM_LEVELS}, rata-rata 4 arah, seluruh paru)")
+    fig, axs = plt.subplots(1, 2, figsize=(9, 4.2), facecolor=BG)
+    for ax, side in zip(axs, ("kanan", "kiri")):
+        gm = ex["glcm"][side]
+        ax.imshow(np.sqrt(gm / gm.max()), cmap="magma")
+        ax.set_title(f"paru {side} · homogen {f(F[f'{side}_glcm_homogen'], 3)}", color=FG, fontsize=10)
+        ax.set_xlabel("j", color=FG)
+        ax.set_ylabel("i", color=FG, rotation=0)
+        ax.tick_params(colors=FG, labelsize=8)
+    tampil(fig)
+    st.code(f"homogenitas = Σ P(i,j) / (1 + (i − j)²)     kontras = Σ P(i,j)·(i − j)²\n"
+            f"kontras (untuk penjelasan): kanan {f(ex['kontras']['kanan'], 3)}, kiri {f(ex['kontras']['kiri'], 3)}", language=None)
+
+
+# ---------------------------------------------------------------- 12 · kekasaran lokal
+def tahap_kasar() -> None:
+    kas, sd, F = ex["kasar"], ex["sd_toraks"], r["fitur"]
+    W, hw = C.LOCAL_WIN, C.LOCAL_WIN // 2
+    vmax = batas_kasar()
+    judul("Tahap 12 · Kekasaran lokal",
+          f"Seberapa **belang** daerah kecil di sekitar setiap piksel: simpangan baku (std) jendela {W}×{W}. "
+          "Ada bintik, nodul, atau kavitas kecil → std besar.")
+    kunci([[f(F["kanan_kasar_lokal"], 3), "kekasaran paru kanan", ""], [f(F["kiri_kasar_lokal"], 3), "kekasaran paru kiri", ""],
+           [f"{W}×{W} = {W * W}", "piksel per jendela", ""], ["persentil 90", "diambil dari peta di dalam paru", ""]])
+    mudah([f"Untuk setiap piksel ambil jendela {W}×{W} di sekitarnya, hitung std-nya.",
+           "std dibagi σ toraks supaya foto berkontras tinggi tidak otomatis dianggap kasar.",
+           "Fitur = <b>persentil 90</b> peta ini di dalam paru (10% daerah paling belang), supaya bercak kecil tetap terlihat."])
+    a1, a2 = st.columns(2)
+    with a1:
+        st.image(titik(peta_kasar_rgb(), X, Y), caption=f"peta std lokal {W}×{W}", width="stretch")
+        legenda([("box", "#120f2a", "halus"), ("box", "#e8407f", "sedang"), ("box", "#ffd23c", "belang"), ("box", "#555b7a", "di luar paru")])
+    with a2:
+        st.markdown(f"**Klik satu kotak** (angka = piksel, warna = kekasaran, kuning = jendela {W}×{W})")
+        cx, cy = klik_grid(kas, ["#120f2a", "#7a2a8c", "#e8407f", "#ffd23c"], list(np.linspace(0, vmax, 4)), "kk", sorot_r=hw, teks_gelap=True)
+        w7 = np.pad(rs.astype(np.float64), hw, mode="reflect")[cy:cy + W, cx:cx + W]   # = tepi cv2.blur
+        m1, m2 = w7.mean(), (w7 ** 2).mean()
+        s = float(np.sqrt(max(m2 - m1 * m1, 0)))
+        st.code(f"di titik (x={cx}, y={cy}), jendela {W}×{W} = {W * W} piksel:\n"
+                f"E[x] = {f(m1, 2)},  E[x²] = {f(m2, 1)}\n"
+                f"std lokal = √(E[x²] − E[x]²) = {f(s, 2)}\n"
+                f"dibagi σ toraks ({f(sd, 2)}) → {f(s / sd, 3)}\n"
+                f"fitur = persentil 90 di dalam paru: kanan {f(F['kanan_kasar_lokal'], 3)}, kiri {f(F['kiri_kasar_lokal'], 3)}", language=None)
+    fig, ax = gambar(8, 2.4)
+    for side, w_ in (("kanan", HEX_KANAN), ("kiri", HEX_KIRI)):
+        ax.hist(kas[seg[side]], bins=60, range=(0, vmax * 1.15), color=w_, alpha=.55, label=f"paru {side}")
+        ax.axvline(F[f"{side}_kasar_lokal"], color=w_, lw=2.2)
+    ax.set_xlabel("kekasaran lokal (std / σ toraks)")
+    ax.legend(facecolor=BG, labelcolor=FG, fontsize=8, edgecolor=GRID)
+    tampil(fig)
+    st.caption("Garis tegas = persentil 90 (fitur). Rata-rata kurang peka karena bercak kecil hanya menempati sedikit bagian paru.")
+
+
+# ---------------------------------------------------------------- 13 · 12 fitur
+def rincian_fitur(k: str) -> str:
+    F = r["fitur"]
+    if k.startswith("asim"):
+        b = k.split("_", 1)[1]
+        return f"{k} = |kanan_{b} − kiri_{b}| = |{f(F['kanan_' + b], 3)} − ({f(F['kiri_' + b], 3)})| = {f(F[k], 3)}"
+    side, ft = k.split("_", 1)
+    reg = seg[side]
+    if ft == "median":
+        return f"median dari {int(reg.sum())} nilai z paru {side} = {f(F[k], 3)}   (tahap 10)"
+    if ft == "std":
+        return f"std = √(Σ(piksel − rata2)² / n) di paru {side} = {f(F[k], 3)}   (piksel 0–255)"
+    if ft == "glcm_homogen":
+        return f"homogenitas = Σ P(i,j) / (1 + (i − j)²) paru {side} = {f(F[k], 3)}   (tahap 11)"
+    if ft == "kasar_lokal":
+        return f"persentil 90 kekasaran lokal paru {side} = {f(F[k], 3)}   (tahap 12)"
+    return f"luas = {int(reg.sum())} / {int(seg['kotak'].sum())} piksel kotak toraks = {f(F[k], 3)}"
+
+
+def tahap_fitur12() -> None:
+    F = r["fitur"]
+    judul("Tahap 13 · 12 fitur",
+          "Ribuan piksel paru diringkas menjadi **12 angka**: 5 per paru (median z, std, homogenitas, kekasaran, luas) + 2 asimetri. "
+          "Hanya 12 angka ini yang dibaca model di tahap 14.")
+    top3 = STAT.assign(k=(STAT["auc_satu_fitur"] - .5).abs()).nlargest(3, "k")
+    kunci([["12 angka", "5 per paru + 2 asimetri", ""]] + [[rw.fitur.replace("_", " "), f"AUC 1 fitur {f(rw.auc_satu_fitur, 2)}",
+                                                             "tb" if rw.auc_satu_fitur >= .5 else "nr"] for rw in top3.itertuples()])
+    c1, c2 = st.columns([1.3, 1])
+    with c1:
+        st.markdown("**Per paru**")
+        st.table(pd.DataFrame([{"paru": sd_, "piksel": f(int(seg[sd_].sum()), 0), "median z": f(F[f"{sd_}_median"], 3), "std (0–255)": f(F[f"{sd_}_std"], 2),
+                                "homogen": f(F[f"{sd_}_glcm_homogen"], 3), "kasar": f(F[f"{sd_}_kasar_lokal"], 3),
+                                "luas / kotak": f"{f(int(seg[sd_].sum()), 0)} / {f(int(seg['kotak'].sum()), 0)} = {f(F[f'{sd_}_luas'], 3)}"} for sd_ in ("kanan", "kiri")]).set_index("paru"))
+        st.code("std  = √( Σ (piksel − rata2)² / n )\nluas = piksel paru / piksel kotak toraks", language=None)
+    with c2:
+        st.markdown("**Asimetri kanan vs kiri**")
+        st.code(f"asim_luas   = |{f(F['kanan_luas'], 3)} − {f(F['kiri_luas'], 3)}| = {f(F['asim_luas'], 3)}\n"
+                f"asim_median = |{f(F['kanan_median'], 3)} − ({f(F['kiri_median'], 3)})| = {f(F['asim_median'], 3)}", language=None)
+        st.caption("Paru normal kiri dan kanan mirip (kiri sedikit lebih kecil karena jantung). Bercak TB di satu sisi membuat selisihnya naik.")
+
+    st.markdown("**12 fitur rontgen ini dibanding data latih** (klik kotak di kiri baris untuk melihat sebarannya)")
+    df = pd.DataFrame([{"fitur": k, "arti": arti_fitur(k), "nilai": round(F[k], 3), "median TB": round(float(STT.loc[k, "TB_median"]), 3),
+                        "median Normal": round(float(STT.loc[k, "Normal_median"]), 3), "AUC 1 fitur": round(float(STT.loc[k, "auc_satu_fitur"]), 2)}
+                       for k in FEATURE_NAMES])
+    ev = st.dataframe(df, hide_index=True, width="stretch", on_select="rerun", selection_mode="single-row", key=f"f12_{nama}")
+    try:
+        baris = ev["selection"]["rows"]
+    except (KeyError, TypeError):
+        baris = []
+    k = FEATURE_NAMES[baris[0]] if baris else top3.iloc[0]["fitur"]
+    d1, d2 = st.columns([1, 1.1])
+    with d1:
+        st.markdown(f"**{k}**" + ("" if baris else " (bawaan: fitur paling membedakan)"))
+        st.code(rincian_fitur(k), language=None)
+        st.caption("AUC 1 fitur: 0,5 = tidak membedakan; makin jauh dari 0,5 makin membedakan. Di bawah 0,5 berarti TB cenderung lebih rendah.")
+    with d2:
+        s = STT.loc[k]
+        fig, ax = gambar(5.8, 2.1)
+        for yy, nm, c_ in ((1, "TB", PINK), (0, "Normal", NBLUE)):
+            ax.plot([s[f"{nm}_p5"], s[f"{nm}_p95"]], [yy, yy], color=c_, lw=1.5)
+            ax.add_patch(plt.Rectangle((s[f"{nm}_q1"], yy - .22), s[f"{nm}_q3"] - s[f"{nm}_q1"], .44, color=c_, alpha=.5))
+            ax.plot([s[f"{nm}_median"]] * 2, [yy - .22, yy + .22], color="white", lw=2)
+        ax.axvline(F[k], color=WARN, lw=2.2)
+        ax.set_yticks([0, 1], ["Normal (latih)", "TB (latih)"])
+        ax.set_ylim(-.6, 1.6)
+        ax.set_title(f"{k}: rontgen ini = {f(F[k], 3)}", fontsize=9)
+        tampil(fig)
+        legenda([("box", PINK, "TB"), ("box", NBLUE, "Normal"), ("line", WARN, "rontgen ini")])
+        st.caption("Kotak = kuartil 25–75%, garis = persentil 5–95%, garis putih = median.")
+
+
 with tabs[0]:
-    kunci([[f"{len(TAHAP) + 2} tahap", "urutan sama untuk setiap gambar", ""], ["0–255 → 0/1", "Otsu mengubah abu-abu menjadi masker", "tb"],
+    TAHAP_ARYA = [("10 · z-score", tahap_z), ("11 · GLCM", tahap_glcm), ("12 · Kekasaran lokal", tahap_kasar), ("13 · 12 fitur", tahap_fitur12)]
+    nama_t = [f"{i + 1} · {t['t']}" for i, t in enumerate(TAHAP)] + [n_ for n_, _ in TAHAP_ARYA] + ["14 · Logistic regression"]
+    kunci([[f"{len(nama_t)} tahap", "urutan sama untuk setiap gambar", ""], ["0–255 → 0/1", "Otsu mengubah abu-abu menjadi masker", "tb"],
            [f(int(seg["paru"].sum()), 0), "piksel paru di masker akhir", "nr"], ["–" if P is None else pc(P["p"]), "peluang TB rontgen ini", "tb" if P and P["keputusan"] == "TB" else "nr"]])
-    nama_t = [f"{i + 1} · {t['t']}" for i, t in enumerate(TAHAP)] + ["10 · 12 fitur", "11 · Logistic regression"]
     pil = st.radio("Pilih tahap", nama_t, horizontal=True, key="tahap")
     i_t = nama_t.index(pil)
     if i_t < len(TAHAP):
@@ -551,27 +929,15 @@ with tabs[0]:
             if T["bin_a"] == T["bin_b"]:
                 m3.caption("selisih output − input")
                 m3.table(matriks(b.astype(int) - aa.astype(int), cx, cy, 7, selisih=True))
-    elif i_t == len(TAHAP):
-        st.subheader("10 · 12 fitur (Arya)")
+    elif i_t < len(TAHAP) + len(TAHAP_ARYA):
         if not ada_paru:
+            st.subheader(f"Tahap {pil} (Arya)")
             st.warning("Fitur tidak bisa dihitung: paru kanan atau kiri tidak ditemukan.")
         else:
-            st.markdown("Masker dipakai sebagai cetakan di atas citra **resize** (bukan CLAHE). Kecerahan dibandingkan dengan rata-rata kotak toraksnya sendiri (z-score), lalu dari setiap paru dihitung 5 angka dan dari keduanya 2 angka asimetri. Ribuan piksel → 12 angka.")
-            z = ex["z"]
-            zz = np.clip((z + 2.5) / 5, 0, 1)
-            zm = np.dstack([zz * 232 + (1 - zz) * 47, zz * 64 + (1 - zz) * 107, zz * 127 + (1 - zz) * 240]).astype(np.uint8)
-            zm[~seg["paru"]] = (rs[~seg["paru"]] * .3).astype(np.uint8)[:, None]
-            a1, a2 = st.columns(2)
-            a1.image(titik(overlay(rs, [(~seg["paru"], (0, 0, 0))], .65), X, Y), caption="INPUT · resize + masker paru", width="stretch")
-            a2.image(titik(zm, X, Y), caption="OUTPUT perantara · z-score di paru", width="stretch")
-            legenda([("box", PINK, "z > 0 (lebih terang dari toraks)"), ("box", NBLUE, "z < 0 (lebih gelap)")])
-            v = int(rs[Y, X])
-            st.markdown(f"z = (piksel − rata2_toraks) / sd_toraks = ({v} − {f(ex['mu_toraks'], 2)}) / {f(ex['sd_toraks'], 2)} = **{f((v - ex['mu_toraks']) / ex['sd_toraks'])}** "
-                        f"({'di paru, ikut dihitung' if seg['paru'][Y, X] else 'di luar paru, tidak dihitung'})")
-            st.dataframe(pd.DataFrame([{"fitur": k, "nilai": round(r["fitur"][k], 4), "median TB": round(STT.loc[k, "TB_median"], 4),
-                                        "median Normal": round(STT.loc[k, "Normal_median"], 4)} for k in FEATURE_NAMES]), hide_index=True, width="stretch")
+            st.caption("Masker paru dipakai sebagai cetakan di atas citra **resize** (bukan CLAHE). Tahap 10–12 membuat peta per piksel, tahap 13 meringkasnya menjadi 12 angka.")
+            TAHAP_ARYA[i_t - len(TAHAP)][1]()
     else:
-        st.subheader("11 · Logistic regression → keputusan (Wuli)")
+        st.subheader("Tahap 14 · Logistic regression → keputusan (Wuli)")
         if P is None:
             st.warning("Tidak ada keputusan: segmentasi gagal.")
         else:

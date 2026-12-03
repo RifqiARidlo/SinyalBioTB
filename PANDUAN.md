@@ -29,7 +29,7 @@ Setiap tab juga menampilkan potongan kode Python yang benar-benar dijalankan. Ta
 | Menu | Isi |
 |---|---|
 | 1 | Demo semua tahap di browser (`hasil\demo_paru.html`) |
-| 2 | Aplikasi uji (localhost:8501): drag-and-drop satu rontgen atau pilih dari `data_uji_holdout\`. Kartu SUSPEK TB / Tidak suspek, lalu tab 0 Pipeline 11 tahap (input vs output, matriks 7×7, peta selisih, rumus, hitungan di titik yang dipilih slider x/y), 1 Pra-proses, 2 Segmentasi Otsu (slider t + histogram σ²_B), 3 Fitur, 4 Keputusan LR (kalkulator y), 5 Evaluasi AUC & akurasi (slider threshold, ROC), Kelas & kondisi paru, dan **📚 Belajar mendalam** (12 bab, lihat di bawah). Setiap tab punya kode Python aslinya |
+| 2 | Aplikasi uji (localhost:8501): drag-and-drop satu rontgen atau pilih dari `data_uji_holdout\`. Kartu SUSPEK TB / Tidak suspek, lalu tab 0 Pipeline 14 tahap; fitur Arya dipecah menjadi z-score, GLCM, kekasaran lokal, dan 12 fitur, dengan heatmap yang bisa diklik (input vs output, matriks 7×7, peta selisih, rumus, hitungan di titik yang dipilih slider x/y), 1 Pra-proses, 2 Segmentasi Otsu (slider t + histogram σ²_B), 3 Fitur, 4 Keputusan LR (kalkulator y), 5 Evaluasi AUC & akurasi (slider threshold, ROC), Kelas & kondisi paru, dan **📚 Belajar mendalam** (12 bab, lihat di bawah). Setiap tab punya kode Python aslinya |
 | 3 | Jalankan pipeline penuh dengan dataset asli (±1–3 menit) |
 | 4 | Uji instalasi dengan 160 rontgen sintetis (±30 detik) |
 | 5 | Bungkus folder menjadi ZIP untuk dibagikan |
