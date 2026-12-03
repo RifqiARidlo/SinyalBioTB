@@ -242,6 +242,9 @@ pre.code { font-family: var(--f-mono); font-size: .78rem; line-height: 1.55; bac
 @media (max-width: 520px) { .metric { min-width: 92px; } h2 { font-size: 1.4rem; } .wbar { grid-template-columns: minmax(0, 132px) 1fr 58px; gap: 6px; } .wbar .lab { font-size: .7rem; } }
 .sp-why{background:rgba(63,211,163,.12);border-left:3px solid #3fd3a3;border-radius:8px;padding:6px 10px;font-size:.88rem;margin:4px 0}.sp-why b{color:#1f9e77}
 .sp-data{background:rgba(125,143,255,.12);border-left:3px solid #7d8fff;border-radius:8px;padding:6px 10px;font-size:.88rem;margin:4px 0}.sp-data b{color:#5a6ee0}
+.bukuR{border:1px solid var(--line);border-radius:10px;padding:6px 10px;margin-top:6px}.bukuR>summary{cursor:pointer}
+.bukuImg{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}.bukuImg figure{flex:1 1 300px;max-width:100%}.bukuImg img{display:block;width:100%;height:auto;margin:0 auto}
+.tabRidlo th,.bukuR th{text-transform:none;letter-spacing:0}
 </style>
 
 <header class="top">
@@ -701,6 +704,20 @@ function stopPlay() { state.playing = false; if (playTimer) cancelAnimationFrame
 function tabelKomp(rows) {
   return `<div class="scroll"><table><tr><th class="l">Komponen</th><th class="l">Arti</th><th class="l">Nilai di rontgen ini</th><th class="l">Alasan / dari mana</th></tr>${rows.map((r) => `<tr>${r.map((c, i) => `<td class="l${i === 0 ? " mono" : ""}">${c}</td>`).join("")}</tr>`).join("")}</table></div>`;
 }
+/* ---- buku hitung Ridlo (rincian_ridlo.py): angka NYATA rontgen ini untuk Otsu 1, M1, M2, Otsu 2, M3–M8 + gambar; sama dengan aplikasi ---- */
+function bukuRidlo(s) {
+  const B = s.buku_ridlo; if (!B) return "";
+  const tab = (T) => !T ? "" : `<p class="small muted" style="margin:0">${esc(T.judul)}</p><div class="scroll"><table><tr>${T.kolom.map((k) => `<th>${esc(k)}</th>`).join("")}</tr>${T.baris.map((r, i) => `<tr${i === T.sorot ? ' style="font-weight:700;background:var(--normal-soft)"' : ""}>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table></div>`;
+  return `<div class="card"><h3>📒 Hitungan nyata langkah demi langkah (rontgen ${esc(s.file)})</h3>
+    <p class="small">Bukan hanya rumus: setiap langkah menunjukkan <b>tujuan</b>, <b>aturan</b> yang dipakai, lalu <b>angka rontgen ini</b> dimasukkan ke rumus (banyak piksel, jumlah, rata-rata, varians, total, dan cek), plus gambarnya. Angka dihitung ulang dengan fungsi dan parameter yang sama dengan pipeline dan dicek sama dengan hasilnya. Klik judul untuk membuka.</p>
+    ${B.map((b, i) => `<details${i === 0 ? " open" : ""} class="bukuR"><summary><b>${esc(b.judul)}</b></summary><div style="display:grid;gap:8px;margin-top:8px">
+      <div class="sp-why"><b>🎯 Tujuan:</b> ${esc(b.tujuan)}</div>
+      <div><b class="small">📏 Aturan yang dipakai</b><ol class="small" style="margin:4px 0 0 18px;padding:0">${b.aturan.map((t) => `<li>${esc(t)}</li>`).join("")}</ol></div>
+      <div><b class="small">🧮 Hitungan dengan angka rontgen ini</b><div class="math" style="margin-top:4px">${esc(b.hitung)}</div></div>
+      ${tab(b.tabel)}
+      <div class="bukuImg">${b.gambar.map(([src, cap, r]) => `<figure style="margin:0;flex:${r > 1.3 ? 2 : 1} 1 ${r > 1.3 ? 440 : 280}px;${r > 1.3 ? "" : "max-width:460px"}"><img src="${src}" alt="${esc(cap)}" style="border-radius:8px"><figcaption class="small muted">${esc(cap)}</figcaption></figure>`).join("")}</div>
+    </div></details>`).join("")}</div>`;
+}
 function dasarRidlo(s) {
   const M = s.masking; if (!M) return "";
   return `<div class="card"><h3>📐 Rumus Otsu dan 4 operasi masking (versi teks, angka rontgen ini ada di bawah)</h3>
@@ -1132,6 +1149,7 @@ function wireGaleri(s) { if (!s.animasi) return; s.animasi.adegan.forEach((a, i)
 
 function renderRidlo(el) {
   const s = S(); defaultPx();
+  el.classList.add("tabRidlo");   // tabel tab Ridlo memakai simbol Yunani (μ, σ): jangan diubah jadi huruf besar
   const [x0, x1, y0, y1] = s.toraks.kotak, inBox = (i) => { const x = i % N, y = i / N | 0; return x >= x0 && x <= x1 && y >= y0 && y <= y1; };
   const H1 = histOf(s.HL), H2 = histOf(s.HL, inBox), C1 = otsuCurve(H1), C2 = otsuCurve(H2);
   if (state.t == null) state.t = s.otsu2.t;
@@ -1145,7 +1163,7 @@ function renderRidlo(el) {
     "Otsu dipakai dua kali: pertama untuk menemukan tubuh dan <b>batas toraks</b> (kotak kuning), kedua di dalam kotak untuk menemukan paru.",
     "Udara dan jaringan lunak di luar dinding dada juga gelap. Kita <b>mengupas dari pinggir</b>: berjalan dari tepi kotak ke dalam, semua yang gelap sebelum menabrak tulang iga dibuang. Paru ada di balik iga, jadi aman.",
     "Pilih satu potongan gelap terbesar di kiri dan kanan garis tengah (tulang belakang), lalu lubang di dalamnya ditutup. Bercak TB yang putih tetap ikut dihitung sebagai paru.",
-    "Kalau hasilnya tidak masuk akal (bukan 2 paru atau luasnya aneh), foto itu <b>tidak dipakai</b>. Jumlahnya dicatat per kelas."]) + dasarRidlo(s) + alurCard() + kamusCard() + animCard(s) + galeriCard(s) + simCard() +
+    "Kalau hasilnya tidak masuk akal (bukan 2 paru atau luasnya aneh), foto itu <b>tidak dipakai</b>. Jumlahnya dicatat per kelas."]) + dasarRidlo(s) + bukuRidlo(s) + alurCard() + kamusCard() + animCard(s) + galeriCard(s) + simCard() +
   `<div class="card"><div class="row" style="justify-content:space-between"><h3>Animasi Otsu: geser t, lihat piksel mana yang dianggap gelap</h3>
     <div class="seg" style="border-color:var(--line)"><button type="button" id="om1" class="${state.otsuMode === 1 ? "on" : ""}">Otsu 1 · seluruh citra</button><button type="button" id="om2" class="${state.otsuMode === 2 ? "on" : ""}">Otsu 2 · dalam kotak toraks</button></div></div>
     <div class="grid2">${film("cvOtsu", "geser t di kanan", "", leg([["box", "rgb(40,120,255)", "piksel ≤ t (kelas 0, gelap)"], ["box", "#3a3f55", "di luar kotak (Otsu 2)"], ["rg", "#ffd34d", "kotak toraks"]]))}
