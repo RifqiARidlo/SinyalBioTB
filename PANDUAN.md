@@ -1,4 +1,4 @@
-# TBChestXray: Deteksi Tuberkulosis pada Rontgen Dada dengan Segmentasi Paru Otsu, 12 Fitur Statistik-Tekstur, dan Logistic Regression
+# TBChestXray: Deteksi Tuberkulosis pada Citra Rontgen Dada dengan Segmentasi Paru Otsu, 12 Fitur Statistik-Tekstur, dan Logistic Regression
 
 Mengolah citra, mengekstrak fitur untuk paru. Dua pintu masuk, dua-duanya bernama **TBChestXray**:
 
@@ -7,7 +7,34 @@ Mengolah citra, mengekstrak fitur untuk paru. Dua pintu masuk, dua-duanya bernam
 | 1 · TBChestXray demo | `hasil/demo_paru.html`: halaman HTML statis, 2 contoh (TB & Normal) sudah dihitung pipeline, dibagi per orang | presentasi, dibagikan tanpa Python |
 | 2 · TBChestXray aplikasi | `app_uji.py` (Streamlit, localhost:8501): rontgen apa saja diproses langsung, ada tab Belajar mendalam | menguji gambar baru, belajar/menjelaskan tiap tahap |
 
-Setiap bab di tab Belajar mendalam dibuka dengan kotak **📐 Dasar & rumus baku** (rumus standar + sumber), baru langkah hitungnya.
+Kedua pintu masuk berisi penjelasan yang **sama** (satu sumber teks: `materi.py`):
+
+| Isi | Demo (menu 1) | Aplikasi (menu 2) |
+|---|---|---|
+| 📐 Dasar & rumus baku (rumus standar + arti simbol + sumber) | di atas setiap tab orang | di atas setiap tab + setiap bab Belajar mendalam |
+| 🔎 Data apa yang dipakai Otsu dan masking? | tab Ridlo | tab 2 Segmentasi + bab 4b |
+| 📖 Kamus simbol (43 simbol: cara baca + arti) | tab Ridlo | tab 2 Segmentasi + bab 4b |
+| 🎬 Animasi masking 14 adegan (Data → Otsu 1 → M1 … M8 → Arya) | tab Ridlo, tombol Putar | tab 2 Segmentasi + bab 4b, tombol Putar + buat MP4 |
+| 🖼️ Ilustrasi semua 14 langkah dalam satu layar (+ poster PNG) | tab Ridlo | tab 2 Segmentasi + bab 4b, tombol unduh poster |
+| 🧪 Simulasi hitung tangan: rontgen mini 28×28, 13 langkah, angka di setiap piksel, klik/pilih piksel → hitungannya | tab Ridlo (klik kotak) | tab 2 Segmentasi + bab 4b (isi x, y) |
+| 🎞️ Simulasi bergerak (▶ Putar): Otsu mencoba t satu per satu, profil dijumlah kolom demi kolom, jendela + bergeser piksel demi piksel (erosi/dilasi/closing), kupas tepi berjalan dari 4 sisi, nomor potongan menyebar, air dari tepi mencari lubang; angka hitungan berubah tiap bingkai | tab Ridlo (▶ Putar, geser bingkai, klik piksel = lompat) | tab 2 Segmentasi + bab 4b (▶ Putar, geser bingkai) |
+| Masking lengkap M1–M8 (rumus per komponen + angka + alasan) | tab Ridlo | tab 2 Segmentasi + bab 4b |
+| 🔎 Data apa yang dipakai + 📖 kamus simbol untuk **Mia, Afif, Arya, Wuli, Bryan** (alur langkah: data masuk → yang dihitung → keluaran; 12–13 simbol per orang) | tab tiap orang | tab 1 Afif, 3 Arya, 4 Wuli, 5 Bryan, Kelas & kondisi paru (Mia) |
+| 🎞️ Simulasi hitung tangan bergerak per orang (data mini, ▶ Putar, geser bingkai, klik kotak = lompat): **Mia** 20 citra mini 8×8 → DCT, bit sidik, Hamming, pasangan identik/mirip, grup, split 80/20 · **Afif** RGB 32×32 → grayscale, resize 2×2, histogram + clip + CDF CLAHE, Gaussian → dan ↓ · **Arya** μ σ toraks, z-score, median, std, GLCM 4 arah, homogenitas, kasar lokal, 12 fitur · **Wuli** 12 citra, standardisasi, gradient descent garis keputusan + loss, sigmoid, threshold · **Bryan** 12 citra uji, confusion matrix, metrik, ROC, AUC pasangan, bootstrap, AUC per sumber | tab tiap orang | tab yang sama (pemutar yang sama persis) |
+| 🖼️ Ilustrasi semua langkah sekaligus (hasil akhir tiap langkah) untuk Mia, Afif, Arya, Wuli, Bryan | tab tiap orang | tab yang sama (expander) |
+| 🎯 Kenapa tahap ini dilakukan + kenapa setiap langkah + 📥 data yang dihitung (masuk → hitung → keluar), untuk keenam orang termasuk Ridlo | di setiap simulasi | di setiap simulasi |
+| 🎬 Video simulasi per orang (Mia, Afif, Arya, Wuli, Bryan; ±2–3 menit: kartu 'kenapa tahap ini', lalu tiap langkah dengan kenapa, data, rumus, animasi) + poster semua langkah | tab tiap orang (video dari `hasil\video\`) | tab yang sama: putar file atau tombol "Buat video MP4" |
+| 🖱️ Klik gambar = pilih titik piksel yang diperiksa | tab Pipeline (klik gambar) | semua gambar bertanda kotak merah muda di tab 0–5: klik → slider x, y ikut pindah |
+| 🎓 Panduan ujian (tanya-jawab per orang) | tab Panduan Ujian | tab 🎓 Panduan ujian |
+
+**Video + poster**: menu 6 membuat `hasil\video\masking_<nama>.mp4` (±70 detik, 14 adegan) dan `ilustrasi_masking_<nama>.png` (semua langkah dalam 1 gambar) untuk 2 contoh demo; bisa diputar di PowerPoint.
+Menu 6 juga membuat `hasil\video\simulasi_<mia|afif|arya|wuli|bryan>.mp4` dan `ilustrasi_simulasi_<...>.png` (`python alat\buat_video_tahap.py`, bisa `--tahap afif`). Semua video bisa diputar di PowerPoint,
+browser, dan HP. Rontgen lain: `python alat\buat_video_masking.py --file <png>` atau tombol "Buat video MP4" di aplikasi.
+Video H.264 butuh ffmpeg (paket `imageio-ffmpeg`, opsional); tanpa ffmpeg dibuat MP4 codec mp4v (VLC/Windows/PowerPoint).
+
+**Data apa yang dipakai masking?** Sama dengan Otsu: citra halus I (sesudah CLAHE + Gaussian). Otsu hanya menghasilkan angka t
+dari histogram; masker dibuat dengan membandingkan setiap piksel I dengan t (M1: I > t₁, M3: I ≤ t₂ di dalam kotak). Sesudah M3,
+M4–M8 hanya mengolah masker 0/1 (posisi, bentuk, luas). Fitur Arya dihitung dari I_resize (sebelum CLAHE) di dalam masker paru.
 
 Deteksi TB dari rontgen dada dengan pipeline yang bisa dijelaskan langkah demi langkah:
 **pra-proses → segmentasi paru (Otsu) → 12 fitur → Logistic Regression → evaluasi**.
@@ -33,6 +60,7 @@ Setiap tab juga menampilkan potongan kode Python yang benar-benar dijalankan. Ta
 | 3 | Jalankan pipeline penuh dengan dataset asli (±1–3 menit) |
 | 4 | Uji instalasi dengan 160 rontgen sintetis (±30 detik) |
 | 5 | Bungkus folder menjadi ZIP untuk dibagikan |
+| 6 | Buat video animasi masking M1–M8 (MP4) untuk 2 contoh demo, di `hasil\video\` |
 
 Kalau ZIP yang kamu terima sudah berisi folder `hasil`, menu 1 dan 2 langsung bisa dipakai.
 Untuk menu 3, dataset Kaggle *Tuberculosis (TB) Chest X-ray Database* ditaruh di `TB_Chest_Radiography_Database\`
@@ -51,6 +79,10 @@ Untuk menu 3, dataset Kaggle *Tuberculosis (TB) Chest X-ray Database* ditaruh di
 
 File bersama: `paru/config.py` (semua parameter + alasan), `paru/satu_citra.py` (tahap 1→3 untuk satu citra),
 `run_pipeline.py` (menjalankan semuanya), `app_uji.py` (aplikasi), `belajar.py` (tab Belajar mendalam), `paru/demo.py` + `paru/demo_template.html` (demo).
+Materi belajar (tidak mengubah pipeline): `materi.py` (teks bersama), `simulasi_masking.py` (simulasi Ridlo 28×28),
+`simulasi_tahap.py` (simulasi mini Mia/Afif/Arya/Wuli/Bryan; memanggil fungsi pipeline yang sama dan dicek dengan assert),
+`simulasi_pemutar.js` (satu pemutar untuk demo dan aplikasi), `komponen/klik_citra/` (gambar yang bisa diklik di aplikasi),
+`video_tahap.py` + `alat/buat_video_tahap.py` (video simulasi per orang); teks "kenapa" ada di `materi.py` (`KENAPA_TAHAP`).
 
 ## Hasil saat ini (data uji, 806 citra)
 
@@ -84,6 +116,8 @@ Threshold dipilih di data latih untuk sensitivitas 90%; di data uji tercapai 86,
 ```
 hasil\
   demo_paru.html                    halaman penjelasan semua tahap
+  video\masking_<nama>.mp4          animasi masking M1–M8 (menu 6)
+  video\ilustrasi_masking_<nama>.png  semua langkah masking dalam 1 gambar (menu 6)
   ringkasan.json                    semua angka ringkas
   0_data\pembagian.csv              citra dipakai + latih/uji + grup kembar
   0_data\pasangan_kembar.csv
@@ -110,7 +144,7 @@ Pipeline tidak diubah.
 | 2 Sinyal (Afif) | profil 1 baris piksel + garis t Otsu, histogram, spektrum FFT (Gaussian = filter lolos-rendah, teori vs terukur), konvolusi 1D |
 | 3 CLAHE & Gaussian (Afif) | histogram petak → clip → CDF → LUT, interpolasi 4 petak, Gaussian 13×13 bobot × piksel, bukti tanpa Gaussian |
 | 4 Otsu (Ridlo) | data masuk, histogram, kurva w₀ w₁ μ₀ μ₁, σ²_B dan σ²_W, tabel calon t, hitung tangan di t*, η, keputusan per piksel, sensitivitas t, latihan matriks 4×4 yang bisa diubah |
-| 4b Masking lengkap (Ridlo) | 8 masker M1–M8 berurutan; tiap masker: rumus, tabel komponen (arti, nilai di rontgen ini, alasan/dari mana), tabel potongan, aliran jumlah piksel |
+| 4b Masking lengkap (Ridlo) | dibuka dengan: data apa yang dipakai Otsu dan masking, kamus simbol, animasi 14 adegan (+ tombol buat MP4); lalu 8 masker M1–M8 berurutan; tiap masker: rumus, tabel komponen (arti, nilai di rontgen ini, alasan/dari mana), tabel potongan, aliran jumlah piksel |
 | 5 Kotak toraks (Ridlo) | profil kolom/baris + batas 25%, garis tengah dari kolom paling terang |
 | 6 Kupas tepi (Ridlo) | 4 arah kupas berwarna, contoh 1 baris (cumprod), tabel setiap potongan: luas, kontak tepi, keputusan udara/kandidat |
 | 7 Morfologi (Ridlo) | kuas lingkaran, dilasi → erosi, zoom celah yang ditutup, tabel potongan: luas, pusat, sisi, dipilih/dibuang |

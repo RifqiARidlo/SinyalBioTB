@@ -17,7 +17,7 @@ if errorlevel 1 (
 cls
 echo ==============================================================
 echo   TBChestXray
-echo   Deteksi Tuberkulosis pada Rontgen Dada dengan Segmentasi Paru Otsu,
+echo   Deteksi Tuberkulosis pada Citra Rontgen Dada dengan Segmentasi Paru Otsu,
 echo   12 Fitur Statistik-Tekstur, dan Logistic Regression
 echo   alat belajar, bukan alat diagnosis
 echo ==============================================================
@@ -29,6 +29,7 @@ echo                             ada tab Belajar mendalam. Perlu server lokal (l
 echo   3. Jalankan pipeline penuh dengan dataset asli (sekitar 1-3 menit)
 echo   4. Uji instalasi dengan data sintetis (sekitar 30 detik)
 echo   5. Bungkus folder ini menjadi ZIP untuk dibagikan
+echo   6. Buat video + poster: masking M1-M8 (Ridlo) dan simulasi Mia, Afif, Arya, Wuli, Bryan
 echo   0. Keluar
 echo.
 set "PILIH="
@@ -38,6 +39,7 @@ if "%PILIH%"=="2" goto :aplikasi
 if "%PILIH%"=="3" goto :pipeline
 if "%PILIH%"=="4" goto :uji
 if "%PILIH%"=="5" goto :bungkus
+if "%PILIH%"=="6" goto :video
 if "%PILIH%"=="0" exit /b 0
 goto :menu
 
@@ -73,6 +75,16 @@ goto :menu
 
 :uji
 call "%~dp0uji_sintetis.bat"
+goto :menu
+
+:video
+echo.
+echo Membuat video di hasil\video\ ^(sekitar 20 detik per contoh^)...
+".venv\Scripts\python.exe" alat\buat_video_masking.py
+echo Membuat video simulasi Mia, Afif, Arya, Wuli, Bryan ^(sekitar 1 menit^)...
+".venv\Scripts\python.exe" alat\buat_video_tahap.py
+if exist "hasil\video" start "" "hasil\video"
+pause
 goto :menu
 
 :bungkus

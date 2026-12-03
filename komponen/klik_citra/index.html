@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<!-- Komponen Streamlit kecil: gambar yang bisa diklik untuk memilih titik (x, y). Dipakai app_uji.py (klik_img).
+     Tanpa paket tambahan: memakai protokol pesan bawaan komponen Streamlit (componentReady, render, setComponentValue, setFrameHeight). -->
+<style>
+  html, body { margin: 0; padding: 0; background: transparent; font-family: "Source Sans Pro", "Segoe UI", sans-serif; }
+  .wrap { position: relative; display: inline-block; width: 100%; }
+  img { display: block; width: 100%; cursor: crosshair; image-rendering: pixelated; border-radius: 4px; }
+  .cap { color: #9aa5c8; font-size: 14px; margin-top: 4px; text-align: center; }
+  .pos { position: absolute; left: 6px; top: 6px; background: rgba(15, 20, 48, .8); color: #fff; font: 12px Consolas, monospace;
+         padding: 1px 6px; border-radius: 6px; pointer-events: none; display: none; }
+</style>
+</head>
+<body>
+<div class="wrap"><img id="im" alt=""><div class="pos" id="pos"></div></div>
+<div class="cap" id="cap"></div>
+<script>
+  const kirim = (type, isi) => window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type }, isi), "*");
+  let args = { n: 256 };
+  const im = document.getElementById("im"), pos = document.getElementById("pos");
+  const tinggi = () => kirim("streamlit:setFrameHeight", { height: Math.ceil(document.body.scrollHeight) + 2 });
+  const xy = (ev) => { const r = im.getBoundingClientRect(); return [Math.floor((ev.clientX - r.left) / r.width * args.n), Math.floor((ev.clientY - r.top) / r.height * args.n)]; };
+  window.addEventListener("message", (e) => {
+    if (!e.data || e.data.type !== "streamlit:render") return;
+    args = e.data.args || args;
+    if (im.getAttribute("src") !== args.src) { im.onload = tinggi; im.setAttribute("src", args.src); }
+    im.style.width = args.lebar ? args.lebar + "px" : "100%";
+    im.style.maxWidth = "100%";
+    document.getElementById("cap").textContent = args.caption || "";
+    tinggi();
+  });
+  im.addEventListener("mousemove", (ev) => { const [x, y] = xy(ev); pos.style.display = "block"; pos.textContent = `x=${x}, y=${y} · klik`; });
+  im.addEventListener("mouseleave", () => { pos.style.display = "none"; });
+  im.addEventListener("click", (ev) => { const [x, y] = xy(ev); kirim("streamlit:setComponentValue", { value: { x, y, t: Date.now() }, dataType: "json" }); });
+  window.addEventListener("resize", tinggi);
+  kirim("streamlit:componentReady", { apiVersion: 1 });
+</script>
+</body>
+</html>

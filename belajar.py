@@ -33,12 +33,7 @@ BG, FG, GRID = "#131937", "#c9cff0", "#323a68"
 PINK, BLUE, NBLUE, GOOD, WARN, UNGU, ABU = "#e8407f", "#3d5afe", "#2f6bf0", "#3fd3a3", "#f2a65a", "#c79bff", "#5d6589"
 KANAN, KIRI = (80, 80, 235), (235, 140, 50)
 
-BAB = ["0 · Peta besar", "1 · Data & pHash (Mia)", "2 · Citra = sinyal (Afif)", "3 · CLAHE & Gaussian rinci (Afif)",
-       "4 · Otsu dari nol (Ridlo)", "5 · Kotak toraks (Ridlo)", "6 · Kupas tepi & udara luar (Ridlo)",
-       "7 · Morfologi & pilih 2 paru (Ridlo)", "8 · Isi lubang & QC (Ridlo)", "9 · 12 fitur satu per satu (Arya)",
-       "10 · Logistic regression (Wuli)", "11 · Evaluasi (Bryan)"]
-BAB.insert(9, "8b · Kenapa masker begini? batas bawah, potongan dibuang (Ridlo)")
-BAB.insert(5, "4b · Masking lengkap: rumus per komponen & alasan (Ridlo)")
+from materi import BAB  # noqa: E402  (judul bab dipakai bersama dengan demo HTML)
 
 CSS = """<style>
 .bl-k{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:6px 0 16px}
@@ -448,7 +443,7 @@ def bab_kenapa(c) -> None:
     jejak = _jejak_piksel(c, X, Y, luar, ku, kp)
     j1, j2 = st.columns([1, 1.6])
     im = _warnai(c.hl, [(seg["kanan"], KANAN), (seg["kiri"], KIRI)], .45)
-    j1.image(c.H.titik(c.H.kotak(im, seg), X, Y, 10), caption="kotak merah = titik yang dilacak", width="stretch")
+    c.H.klik(j1, c.H.titik(c.H.kotak(im, seg), X, Y, 10), caption="kotak merah = titik yang dilacak", width="stretch")
     j2.dataframe(pd.DataFrame(jejak), hide_index=True, width="stretch")
     akhir = "PARU " + ("KANAN" if seg["kanan"][Y, X] else "KIRI") if seg["paru"][Y, X] else "BUKAN PARU"
     j2.markdown(f"Kesimpulan: piksel ({X}, {Y}) = **{akhir}**. Baris terakhir tabel = aturan yang memutuskan.")
@@ -1024,7 +1019,7 @@ Satuan: w tanpa satuan (proporsi), μ dalam "level kecerahan 0–255", σ² dala
     a1, a2 = st.columns([1, 1.25])
     im = _rgb(c.hl).astype(np.float64)
     im[~area] *= .25
-    a1.image(c.H.titik(c.H.kotak(im.astype(np.uint8), c.seg, False) if dua else im.astype(np.uint8), X, Y),
+    c.H.klik(a1, c.H.titik(c.H.kotak(im.astype(np.uint8), c.seg, False) if dua else im.astype(np.uint8), X, Y),
              caption=f"terang = ikut dihitung ({f(n, 0)} piksel); redup = diabaikan", width="stretch")
     with a2:
         st.markdown(f"- jumlah piksel N = **{f(n, 0)}**\n- min / maks = {int(vals.min())} / {int(vals.max())}\n"
@@ -1148,8 +1143,8 @@ artinya {pc(q['sb2'][t] / q['sT2'])} keragaman kecerahan tertangkap hanya oleh "
         st.markdown(f"Piksel ({X}, {Y}) = **{vxy}** → {vxy} {'>' if hasil else '≤'} {t} → **{hasil}** ({'tubuh' if hasil else 'latar'})")
         mask = c.hl > t
     b1, b2, b3 = st.columns(3)
-    b1.image(c.H.titik(_rgb(c.hl), X, Y), caption="masuk: 256 kemungkinan nilai", width="stretch")
-    b2.image(c.H.titik(_rgb(mask, True), X, Y), caption="keluar: hanya 0 dan 1", width="stretch")
+    c.H.klik(b1, c.H.titik(_rgb(c.hl), X, Y), caption="masuk: 256 kemungkinan nilai", width="stretch")
+    c.H.klik(b2, c.H.titik(_rgb(mask, True), X, Y), caption="keluar: hanya 0 dan 1", width="stretch")
     b3.image(_zoom(_warnai(c.hl, [(mask, (40, 120, 255))], .5), X, Y, 24, 10), caption="zoom 24×24 di titik (biru = 1)", width="stretch")
     _step(8, "Seberapa sensitif terhadap t? (kenapa harus t* dan bukan angka tebakan)")
     cols = st.columns(5)
@@ -1254,8 +1249,10 @@ def _tabel_komponen(baris: list[tuple[str, str, str, str]]) -> None:
                 + "\n".join(f"| {a} | {b} | {v} | {r} |" for a, b, v, r in baris))
 
 
-def bab_masking(c) -> None:
+def bab_masking(c, dengan_materi: bool = True) -> None:
     f, pc, seg = c.f, c.pc, c.seg
+    if dengan_materi:
+        materi_masking(c, "bab")
     bt = seg["toraks"]
     o1, o2 = bt["otsu"], seg["otsu"]
     t1, t2 = o1["t"], o2["t"]
@@ -1486,7 +1483,7 @@ def bab_kupas(c) -> None:
     warna = {"kiri": (232, 64, 127), "kanan": (242, 166, 90), "atas": (255, 210, 60), "bawah": (63, 211, 200)}
     im = _warnai(c.hl, [(seg["gelap"], (40, 120, 255))] + [(kr["arah"][k], w_) for k, w_ in warna.items()], .7)
     a1, a2 = st.columns([1, 1.4])
-    a1.image(c.H.titik(c.H.kotak(im, seg, False), X, Y), caption="biru = gelap yang tersisa; warna lain = dikupas", width="stretch")
+    c.H.klik(a1, c.H.titik(c.H.kotak(im, seg, False), X, Y), caption="biru = gelap yang tersisa; warna lain = dikupas", width="stretch")
     with a2:
         st.markdown("".join(f'<span style="display:inline-block;width:11px;height:11px;background:rgb{w_};border-radius:2px;margin:0 4px 0 10px"></span>dari {k}'
                             for k, w_ in warna.items()), unsafe_allow_html=True)
@@ -1581,12 +1578,12 @@ def bab_morfologi(c) -> None:
             f"erosi  = min dari {len(ys)} nilai hasil dilasi = {int(dil[yy, xx].min())}   → closing = {int(clo[Y, X])}", language=None)
     _step(2, "Dilasi → erosi, langkah demi langkah")
     d1, d2, d3, d4 = st.columns(4)
-    d1.image(c.H.titik(_rgb(seg["tanpa_udara"], True), X, Y), caption="kandidat paru", width="stretch")
-    d2.image(c.H.titik(_rgb(dil, True), X, Y), caption=f"sesudah dilasi r = {r} (lebih gemuk)", width="stretch")
-    d3.image(c.H.titik(_rgb(clo, True), X, Y), caption="sesudah erosi = closing", width="stretch")
+    c.H.klik(d1, c.H.titik(_rgb(seg["tanpa_udara"], True), X, Y), caption="kandidat paru", width="stretch")
+    c.H.klik(d2, c.H.titik(_rgb(dil, True), X, Y), caption=f"sesudah dilasi r = {r} (lebih gemuk)", width="stretch")
+    c.H.klik(d3, c.H.titik(_rgb(clo, True), X, Y), caption="sesudah erosi = closing", width="stretch")
     tambah = clo & ~seg["tanpa_udara"].astype(bool)
     im = _warnai(np.zeros((N, N), np.uint8), [(seg["tanpa_udara"], (200, 205, 225)), (tambah, (61, 90, 254))], 1.0)
-    d4.image(c.H.titik(im, X, Y), caption=f"biru = celah yang ditutup ({f(int(tambah.sum()), 0)} px)", width="stretch")
+    c.H.klik(d4, c.H.titik(im, X, Y), caption=f"biru = celah yang ditutup ({f(int(tambah.sum()), 0)} px)", width="stretch")
     z1, z2 = st.columns(2)
     z1.image(_zoom(seg["tanpa_udara"], X, Y, 40, 6, True), caption="zoom 40×40 sebelum closing", width="stretch")
     z2.image(_zoom(clo, X, Y, 40, 6, True), caption="zoom 40×40 sesudah closing", width="stretch")
@@ -1625,7 +1622,7 @@ def bab_qc(c) -> None:
     _step(1, "Isi lubang")
     a1, a2, a3 = st.columns(3)
     im = _warnai(np.zeros((N, N), np.uint8), [(seg["dua_terbesar"], (200, 205, 225)), (lubang["kanan"] | lubang["kiri"], (232, 64, 127))], 1.0)
-    a1.image(c.H.titik(im, X, Y), caption=f"pink = lubang yang diisi ({f(nl, 0)} px)", width="stretch")
+    c.H.klik(a1, c.H.titik(im, X, Y), caption=f"pink = lubang yang diisi ({f(nl, 0)} px)", width="stretch")
     a2.image(_warnai(c.rs, [(lubang["kanan"] | lubang["kiri"], (232, 64, 127))], .6), caption="lubang di atas citra resize: biasanya bercak terang", width="stretch")
     a3.image(_warnai(c.rs, [(seg["kanan"], KANAN), (seg["kiri"], KIRI)], .55), caption="masker akhir", width="stretch")
     _why("Bercak TB (infiltrat, konsolidasi) lebih terang dari paru sehat, jadi Otsu menganggapnya 'bukan gelap' dan muncul sebagai lubang. "
@@ -1752,7 +1749,7 @@ def bab_fitur(c) -> None:
     kk = np.clip(kas / 2.5, 0, 1)
     km = (np.dstack([kk, kk ** 2, .2 * (1 - kk)]) * 255).astype(np.uint8)
     km[~reg] = (c.rs[~reg] * .3).astype(np.uint8)[:, None]
-    b1.image(c.H.titik(km, X, Y), caption=f"peta std 7×7 / sd_toraks di paru {side}", width="stretch")
+    c.H.klik(b1, c.H.titik(km, X, Y), caption=f"peta std 7×7 / sd_toraks di paru {side}", width="stretch")
     with b2:
         fig, (ax,) = _fig(1, 5.5, 2.5)
         ax.hist(kv, bins=60, color=WARN)
@@ -1998,96 +1995,7 @@ def bab_eval(c) -> None:
 
 # ================================================================ dasar & rumus baku (tampil PALING ATAS tiap bab)
 # Urutan sama dengan BAB / daftar fungsi di tampilkan(). Isi: (apa yang mendasari, [rumus LaTeX], arti simbol, sumber baku)
-DASAR = [
-    ("Rantai klasik pengolahan citra: akuisisi → pra-proses → segmentasi → ekstraksi fitur → klasifikasi → evaluasi. "
-     "Setiap tahap adalah fungsi; keluaran satu tahap menjadi masukan tahap berikutnya.",
-     [r"\hat{y} = \mathbf{1}\big[\,p \ge \text{thr}\,\big],\quad p = \sigma\big(g(\,\text{fitur}(\,\text{seg}(\,\text{pra}(\text{citra})))\big)"],
-     "pra = grayscale, resize, CLAHE, Gaussian · seg = Otsu + morfologi · fitur = 12 angka · g = logistic regression · σ = sigmoid.",
-     "Gonzalez & Woods, <i>Digital Image Processing</i> (bab 1: tahap dasar pengolahan citra)."),
-    ("Data latih dan data uji harus <b>terpisah</b>. Gambar kembar (salinan/hasil potong ulang) dideteksi dengan <i>perceptual hash</i>: "
-     "frekuensi rendah DCT menyimpan bentuk global gambar, jadi dua gambar mirip punya bit yang hampir sama.",
-     [r"F(u,v) = \alpha_u\alpha_v\sum_{x=0}^{31}\sum_{y=0}^{31} f(x,y)\cos\frac{(2x+1)u\pi}{64}\cos\frac{(2y+1)v\pi}{64}",
-      r"b_k = \mathbf{1}\big[F_k > \operatorname{median}(F_{8\times 8})\big],\qquad d_H(a,b) = \sum_{k=1}^{64} a_k \oplus b_k"],
-     f"f = citra {C.PHASH_DCT}×{C.PHASH_DCT}; F = koefisien DCT; diambil {C.PHASH_KEEP}×{C.PHASH_KEEP} frekuensi terendah = 64 bit; "
-     f"d_H = jarak Hamming (jumlah bit beda). Kembar bila d_H ≤ {C.HAMMING_MAX}.",
-     "DCT-II: Ahmed, Natarajan & Rao (1974). pHash: Zauner (2010). Pembagian bertingkat (<i>stratified</i>) 80/20."),
-    ("Citra digital = fungsi 2D f(x, y) yang di-<i>sampling</i> (piksel) dan dikuantisasi (0–255). Warna → abu-abu memakai bobot luminans "
-     "karena mata paling peka pada hijau. Resize memakai rata-rata blok (<i>area</i>), yaitu filter lolos-rendah sederhana sebelum <i>downsampling</i>.",
-     [r"Y = 0{,}299\,R + 0{,}587\,G + 0{,}114\,B",
-      r"f_{256}(x,y) = \tfrac{1}{4}\sum_{i=0}^{1}\sum_{j=0}^{1} f_{512}(2x+i,\;2y+j)"],
-     "R, G, B = kanal warna; Y = kecerahan; f₅₁₂ → f₂₅₆ = setiap piksel baru rata-rata blok 2×2.",
-     "ITU-R BT.601 (bobot luminans). Teorema sampling Nyquist–Shannon (alasan dirata-rata dulu sebelum diperkecil)."),
-    ("<b>CLAHE</b>: ekualisasi histogram per petak, dengan histogram dipotong di batas tertentu supaya kontras tidak berlebihan, "
-     "lalu antar-petak diinterpolasi bilinear. <b>Gaussian</b>: konvolusi dengan kernel lonceng untuk meredam noise sebelum Otsu.",
-     [r"s_k = (L-1)\sum_{j=0}^{k} p_{\text{clip}}(j),\qquad \text{batas clip} = \text{clip}\cdot\frac{\text{piksel per petak}}{L}",
-      r"G(x,y) = \frac{1}{2\pi\sigma^2}\,e^{-\frac{x^2+y^2}{2\sigma^2}},\qquad g = f * G"],
-     f"L = 256 level; p_clip = histogram petak setelah dipotong & kelebihannya dibagi rata; clip = {C.CLAHE_CLIP}, petak {C.CLAHE_TILE[0]}×{C.CLAHE_TILE[1]}; "
-     f"σ = {C.SMOOTH_SIGMA} px; * = konvolusi.",
-     "Ekualisasi histogram (Gonzalez & Woods bab 3). CLAHE: Pizer dkk. (1987), Zuiderveld (1994). Filter Gaussian (Gonzalez & Woods bab 3)."),
-    ("Thresholding Otsu: pilih batas t yang membelah histogram menjadi 2 kelas dengan <b>varians antar kelas terbesar</b> "
-     "(sama dengan varians di dalam kelas terkecil). Tidak ada parameter yang disetel; hanya histogram.",
-     [r"w_0(t)=\sum_{i=0}^{t}p(i),\quad \mu_0(t)=\frac{\sum_{i=0}^{t} i\,p(i)}{w_0(t)},\quad w_1 = 1-w_0,\quad \mu_1(t)=\frac{\sum_{i=t+1}^{255} i\,p(i)}{w_1(t)}",
-      r"\sigma_B^2(t) = w_0\,w_1\,(\mu_0-\mu_1)^2,\qquad \sigma_B^2 + \sigma_W^2 = \sigma_T^2,\qquad t^* = \arg\max_t \sigma_B^2(t)"],
-     "p(i) = n(i)/N peluang nilai i; w = proporsi kelas; μ = rata-rata kelas; σ²_B = varians antar kelas (<i>between</i>); "
-     "σ²_W = varians di dalam kelas (<i>within</i>); σ²_T = varians total (tetap).",
-     "Otsu, N. (1979). <i>A threshold selection method from gray-level histograms.</i> IEEE Trans. SMC 9(1):62–66."),
-    ("Proyeksi integral (<i>projection profile</i>): jumlahkan masker tubuh per kolom dan per baris. Kolom/baris yang cukup banyak berisi tubuh "
-     "= daerah toraks. Garis tengah = kolom paling terang (tulang belakang) di tengah kotak.",
-     [r"P_x(x) = \frac{1}{H}\sum_{y} m(x,y),\qquad P_y(y) = \frac{1}{W}\sum_{x} m(x,y)",
-      r"x_0 = \min\{x : P_x(x) > \tau\},\; x_1 = \max\{x : P_x(x) > \tau\},\qquad x_{\text{tengah}} = \arg\max_{x\in[0{,}35,\,0{,}65]} \bar{I}(x)"],
-     f"m = masker tubuh (Otsu 1); τ = {C.PROFILE_THRESHOLD}; Ī(x) = rata-rata kecerahan kolom (dihaluskan 9 kolom) di dalam kotak.",
-     "Analisis proyeksi profil (Gonzalez & Woods, bab representasi & deskripsi); dipakai luas pada segmentasi paru rontgen dada."),
-    ("Analisis konektivitas: daerah gelap yang <b>tersambung ke tepi kotak</b> adalah udara di luar tubuh, bukan paru. "
-     "Erosi memutus jembatan tipis antara paru dan udara luar sebelum komponen diberi label.",
-     [r"A \ominus B = \{\,z \mid (B)_z \subseteq A\,\}\quad\text{(erosi)}",
-      r"\text{udara luar} \iff \text{panjang kontak dengan tepi kotak} > 1{,}0\cdot\sqrt{\text{luas komponen}}"],
-     f"A = masker gelap; B = cakram radius {C.ERODE_RADIUS} px; (B)_z = B digeser ke z. Kupas atas/bawah maks {C.KUPAS_MAKS_ATAS_BAWAH:.0%} tinggi kotak, "
-     f"bingkai {C.KUPAS_BINGKAI} px dianggap gelap.",
-     "Morfologi matematis: Serra (1982), Gonzalez & Woods bab 9. Pelabelan komponen terhubung 8-tetangga (Rosenfeld & Pfaltz, 1966)."),
-    ("Morfologi matematis: <b>closing</b> = dilasi lalu erosi, menutup celah sempit (bayangan iga) tanpa memperbesar bentuk. "
-     "Lalu komponen terhubung diberi label dan dipilih yang terbesar di setiap sisi garis tengah.",
-     [r"A \oplus B = \{\,z \mid (\hat{B})_z \cap A \neq \varnothing\,\},\qquad A \bullet B = (A \oplus B) \ominus B",
-      r"\text{paru}_{\text{sisi}} = \arg\max_{k\,\in\,\text{sisi}} |C_k|,\quad |C_k| \ge 3\%\,N^2,\quad 0{,}15 \le \bar{y}_k / N \le 0{,}85"],
-     f"⊕ = dilasi, ⊖ = erosi, • = closing; B = cakram radius {C.CLOSE_RADIUS} px; C_k = komponen ke-k; |C_k| = luasnya; ȳ_k = pusat baris.",
-     "Serra (1982) <i>Image Analysis and Mathematical Morphology</i>; Gonzalez & Woods bab 9.5 (closing, komponen terhubung)."),
-    ("<b>Isi lubang</b>: latar yang tidak tersambung ke tepi citra adalah lubang, jadi dijadikan paru. "
-     "<b>QC</b> = aturan masuk akal anatomi: harus ada 2 paru dan luasnya wajar.",
-     [r"\text{isi}(A) = A \,\cup\, \big(A^c \setminus \text{komponen } A^c \text{ yang menyentuh tepi}\big)",
-      r"\text{QC lolos} \iff \text{2 paru} \;\wedge\; 0{,}08 \le \frac{|\text{paru}|}{N^2} \le 0{,}55"],
-     "A^c = komplemen (latar); N² = 65.536 piksel.",
-     "Hole filling dengan rekonstruksi morfologis: Soille (2003) <i>Morphological Image Analysis</i>; Gonzalez & Woods bab 9.5.9."),
-    ("Masker akhir adalah hasil berurutan dari aturan bab 4–8. Satu piksel jadi paru hanya bila <b>lolos semua aturan</b>; "
-     "piksel yang hilang bisa dilacak ke aturan pertama yang membuangnya.",
-     [r"\text{paru}(x,y) = [\,I \le t_2\,] \wedge [\text{tidak dikupas}] \wedge [\text{bukan udara luar}] \wedge [\text{di komponen terpilih}] \;(\text{lalu closing + isi lubang})"],
-     "Setiap kurung siku = 1 aturan dari bab 4–8; ∧ = DAN.",
-     "Sama dengan bab 4–8 (Otsu 1979; Serra 1982). Batasan diketahui tercatat di PANDUAN.md bagian <i>Batasan</i>."),
-    ("Fitur statistik orde-1 (median, simpangan baku) dan orde-2 (tekstur GLCM) dari piksel di dalam masker paru, "
-     "setelah dinormalisasi terhadap toraks (z-score) supaya beda kecerahan antar-foto tidak ikut terbaca.",
-     [r"z(x,y) = \frac{I(x,y) - \mu_{\text{toraks}}}{\sigma_{\text{toraks}}},\qquad \text{std} = \sqrt{\tfrac{1}{n}\sum (I-\bar{I})^2}",
-      r"\text{homogen} = \sum_{i,j}\frac{P(i,j)}{1+(i-j)^2},\qquad \text{kasar}(x,y) = \frac{\sqrt{E_{7\times7}[I^2]-E_{7\times7}[I]^2}}{\sigma_{\text{toraks}}}",
-      r"\text{luas} = \frac{|\text{paru}|}{|\text{kotak}|},\qquad \text{asim} = |\,\text{kanan} - \text{kiri}\,|"],
-     f"P(i, j) = GLCM ternormalisasi ({C.GLCM_LEVELS} level, jarak 1 px, 4 arah, dirata-rata); kasar_lokal = persentil ke-90 peta kasar di paru; "
-     f"jendela {C.LOCAL_WIN}×{C.LOCAL_WIN}.",
-     "GLCM & homogenitas: Haralick, Shanmugam & Dinstein (1973) IEEE Trans. SMC 3(6). Statistik orde-1: Gonzalez & Woods bab 11."),
-    ("Logistic regression: kombinasi linear fitur (sudah distandarkan) diubah menjadi peluang dengan sigmoid. "
-     "Bobot dicari dengan meminimalkan <i>log-loss</i> + penalti L2; kelas diberi bobot seimbang.",
-     [r"x'_j = \frac{x_j - \bar{x}_j}{s_j},\qquad s = b + \sum_{j=1}^{12} w_j\,x'_j,\qquad p = \frac{1}{1+e^{-s}}",
-      r"J(w,b) = \frac{1}{2}\lVert w\rVert^2 + C\sum_{n} c_{y_n}\Big[-y_n\ln p_n - (1-y_n)\ln(1-p_n)\Big],\qquad c_k = \frac{N}{2\,N_k}"],
-     f"x̄, s = rata-rata & sd fitur di data latih; C = {C.LR_C}; c_k = bobot kelas <i>balanced</i>; "
-     f"threshold dipilih di data latih supaya sensitivitas ≥ {C.TARGET_SENSITIVITY:.0%}.",
-     "Cox (1958) regresi logistik; Hastie, Tibshirani & Friedman <i>Elements of Statistical Learning</i> bab 4.4; scikit-learn (lbfgs)."),
-    ("Kinerja diukur di data uji yang tidak pernah dilihat saat latihan. AUC = peluang skor TB acak lebih tinggi dari skor Normal acak "
-     "(setara uji Mann–Whitney). Ketidakpastian diukur dengan bootstrap.",
-     [r"\text{AUC} = \frac{1}{n_1 n_0}\sum_{i\in TB}\sum_{j\in N}\Big(\mathbf{1}[s_i > s_j] + \tfrac{1}{2}\mathbf{1}[s_i = s_j]\Big)",
-      r"\text{sensitivitas} = \frac{TP}{TP+FN},\quad \text{spesifisitas} = \frac{TN}{TN+FP},\quad \text{akurasi} = \frac{TP+TN}{n}"],
-     f"s = skor model; n₁, n₀ = jumlah TB dan Normal; selang 95% = persentil 2,5 & 97,5 dari {C.N_BOOTSTRAP} sampel bootstrap.",
-     "Mann & Whitney (1947); Hanley & McNeil (1982) <i>Radiology</i> 143:29–36; Efron (1979) bootstrap."),
-]
-DASAR.insert(5, ("Masker = matriks 0/1. Semua masking = ambang Otsu + logika himpunan (∧ ∨ ¬) + morfologi (erosi, dilasi, closing) "
-                   "+ komponen terhubung, dipandu pengetahuan anatomi: 2 paru, kiri-kanan tulang belakang, dikelilingi dinding dada terang.",
-                   [r"\text{paru} = \text{isi}\Big(\arg\max_{\text{sisi}}\big(\big((([I\le t_2]\wedge K)\wedge\neg\,\text{luar})\setminus\text{udara}\big)\bullet B_6\big)\Big)"],
-                   "I = citra halus; t₂ = Otsu 2; K = kotak toraks; luar = kupas tepi; udara = aturan kontak tepi; • = closing; isi = isi lubang.",
-                   "Otsu (1979); Serra (1982) morfologi matematis; Rosenfeld & Pfaltz (1966) komponen terhubung; Gonzalez & Woods bab 9–10."))
+from materi import ALUR_DATA, ALUR_INTI, DASAR, SIMBOL  # noqa: E402  (teks dipakai bersama dengan demo HTML)
 
 
 def _dasar(i: int) -> None:
@@ -2100,13 +2008,306 @@ def _dasar(i: int) -> None:
                     unsafe_allow_html=True)
 
 
-# ================================================================ pintu masuk
-def tampilkan(A, r, model, THR, STAT, SKOR, R, P, X, Y, H, nama, bagian, hasil_dir: Path, root: Path) -> None:
-    st.markdown(CSS, unsafe_allow_html=True)
-    st.markdown("Bab-bab di bawah membedah **rontgen yang sedang dibuka** tahap demi tahap: data apa yang masuk, apa yang dihitung, "
-                "bagaimana cara menghitungnya (dengan angka asli), keputusan apa yang diambil program, dan apa keluarannya. "
-                "Titik (x, y) dari slider di atas dipakai untuk hitungan per piksel. Tanda ✔ = hasil hitung ulang sama dengan pipeline.")
-    bab = st.selectbox("Pilih bab", BAB, index=4, key="bl_bab")
+def dasar_kotak(ids: list[int], buka: int = 2) -> None:
+    """Kotak DASAR & RUMUS BAKU di atas setiap tab aplikasi (isi sama dengan demo HTML). Sisanya dalam expander."""
+    for k, j in enumerate(ids):
+        if k < buka:
+            _dasar(j)
+        else:
+            with st.expander(f"📐 Dasar & rumus baku · {BAB[j]}"):
+                _dasar(j)
+
+
+# ================================================================ data yang dipakai, kamus simbol, animasi masking
+def alur_data() -> None:
+    st.markdown("#### 🔎 Data apa yang dipakai Otsu dan masking?")
+    st.markdown(ALUR_INTI, unsafe_allow_html=True)
+    langkah = ["I (citra halus)", "Otsu 1 → t₁", "M1 = [I > t₁]", "M2 kotak K", "Otsu 2 (di K) → t₂", "M3 G = [I ≤ t₂] ∧ K",
+               "M4–M8: hanya 0/1", "masker paru", "Arya: di I_resize"]
+    chip = lambda i, t: (f'<span style="border:1px solid {"#3d5afe" if i <= 5 else "#5d6589"};border-radius:999px;padding:2px 10px;'  # noqa: E731
+                         f'color:{"#9fb0ff" if i <= 5 else "#9aa5c8"};font-weight:{700 if i <= 5 else 400}">{t}</span>')
+    st.markdown('<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:.85rem">'
+                + " → ".join(chip(i, t) for i, t in enumerate(langkah)) + "</div>", unsafe_allow_html=True)
+    st.caption("Biru = langkah yang masih membaca nilai abu-abu piksel I. Abu-abu = hanya bekerja pada masker 0/1.")
+    st.dataframe(pd.DataFrame(ALUR_DATA, columns=["langkah", "data yang masuk", "membaca nilai abu-abu?", "keluaran"]),
+                 hide_index=True, width="stretch")
+
+
+def kamus_simbol() -> None:
+    with st.expander(f"📖 Kamus simbol: setiap simbol di rumus Otsu dan masking, cara membacanya, dan artinya ({len(SIMBOL)} simbol)"):
+        st.dataframe(pd.DataFrame(SIMBOL, columns=["kelompok", "simbol", "cara baca", "arti"]), hide_index=True, width="stretch",
+                     height=min(36 * len(SIMBOL) + 40, 900))
+
+
+def animasi(c, kunci: str) -> None:
+    """Pemutar animasi masking M1–M8 (bingkai sama dengan video MP4 dan animasi di demo HTML)."""
+    import time
+    import animasi_masking as AM
+    st.markdown("#### 🎬 Animasi masking: dari Otsu sampai masker paru")
+    st.caption("Setiap adegan menunjukkan data yang dipakai, rumus, dan hasilnya pada rontgen ini. Isinya sama dengan animasi di demo HTML "
+               "dan video di hasil/video/.")
+    J = AM.jejak(c.pre, c.seg)
+    A = AM.adegan(J)
+    kode = [a["kode"] for a in A]
+    i = st.select_slider("Adegan", options=list(range(len(A))), value=0, format_func=lambda k: kode[k], key=f"an_i_{kunci}_{c.nama}")
+    p = 100
+    if A[i]["jenis"] != "diam":
+        p = st.slider("Kemajuan adegan (%)", 0, 100, 100, key=f"an_p_{kunci}_{c.nama}_{i}")
+    layar = st.empty()
+    layar.image(AM.bingkai(J, A, i, p / 100, Path(c.nama).stem), width="stretch")
+    b1, b2 = st.columns(2)
+    if b1.button("▶ Putar semua adegan (±1 menit)", key=f"an_play_{kunci}"):
+        for k, a in enumerate(A):
+            langkah = [1.0] if a["jenis"] == "diam" else [s_ / 10 for s_ in range(11)]
+            for q in langkah:
+                layar.image(AM.bingkai(J, A, k, q, Path(c.nama).stem), width="stretch")
+                time.sleep(0.05)
+            time.sleep(2.5)
+    if b2.button("🎬 Buat video MP4 rontgen ini", key=f"an_mp4_{kunci}"):
+        with st.spinner("Membuat video…"):
+            data, jenis = AM.mp4_bytes(AM.bingkai_semua(J, Path(c.nama).stem))
+        if data is None:
+            st.error("Video tidak bisa dibuat di komputer ini.")
+        else:
+            if jenis == "h264":
+                st.video(data, format="video/mp4")
+            else:
+                st.info("ffmpeg tidak ditemukan, jadi video memakai codec mp4v: tidak bisa diputar di browser, tetapi bisa di VLC, "
+                        "Windows Media Player, dan PowerPoint. Untuk H.264: pip install imageio-ffmpeg.")
+            st.download_button("⬇ Unduh MP4", data, file_name=f"masking_{Path(c.nama).stem}.mp4", mime="video/mp4", key=f"an_dl_{kunci}")
+    jadi = Path(c.HASIL) / "video" / f"masking_{Path(c.nama).stem}.mp4"
+    if jadi.exists():
+        with st.expander(f"Video siap pakai: {jadi.name}"):
+            st.video(str(jadi))
+
+
+def galeri_langkah(c, kunci: str) -> None:
+    """Ilustrasi semua adegan sekaligus (sama dengan demo HTML dan poster PNG di hasil/video/)."""
+    import animasi_masking as AM
+    st.markdown("#### 🖼️ Ilustrasi semua langkah sekaligus (rontgen ini)")
+    J = AM.jejak(c.pre, c.seg)
+    A = AM.adegan(J)
+    for mulai in range(0, len(A), 5):
+        kol = st.columns(5)
+        for k, a in zip(kol, A[mulai:mulai + 5]):
+            k.image(AM._citra(J, a, 1.0), width="stretch")
+            k.caption(f"**{A.index(a) + 1}. {a['kode']}** · {a['judul'].split(' · ', 1)[-1]} — data: {a['data']}")
+    jadi = Path(c.HASIL) / "video" / f"ilustrasi_masking_{Path(c.nama).stem}.png"
+    st.download_button("⬇ Unduh poster PNG (semua langkah)", _png_bytes(AM.poster(J, Path(c.nama).stem)),
+                       file_name=jadi.name, mime="image/png", key=f"poster_{kunci}_{c.nama}")
+
+
+def _png_bytes(im) -> bytes:
+    import io
+    b = io.BytesIO()
+    im.save(b, format="PNG")
+    return b.getvalue()
+
+
+def simulasi_mini(kunci: str) -> None:
+    """Simulasi hitung tangan 28×28 (isi sama dengan demo HTML)."""
+    import simulasi_masking as SM
+    R = SM.hitung()
+    L = SM.langkah(R)
+    st.markdown(f"#### 🧪 Simulasi hitung tangan: rontgen mini {R['M']}×{R['M']}, langkah demi langkah")
+    st.caption("Rontgen buatan kecil supaya setiap piksel bisa dihitung tangan. Rumus dan fungsi sama dengan pipeline; beberapa ukuran "
+               "diperkecil sebanding (lihat tabel parameter). Pilih langkah, lalu pilih piksel (x, y) untuk melihat hitungannya.")
+    from materi import KENAPA_TAHAP
+    st.success(f"🎯 **Kenapa tahap ini dilakukan?** {KENAPA_TAHAP['ridlo']['tahap']}")
+    kode = [l_["kode"] for l_ in L]
+    i = st.select_slider("Langkah simulasi", options=list(range(len(L))), value=0, format_func=lambda k: kode[k], key=f"sim_i_{kunci}")
+    a1, a2 = st.columns(2)
+    x = a1.number_input("piksel x (kolom)", 0, R["M"] - 1, 19, key=f"sim_x_{kunci}")
+    y = a2.number_input("piksel y (baris)", 0, R["M"] - 1, 12, key=f"sim_y_{kunci}")
+    l_ = L[i]
+    st.markdown(f"**{l_['judul']}**")
+    st.success(f"🎯 **Kenapa langkah ini?** {l_['kenapa']}")
+    st.info(f"📥 **Data yang dihitung:** {l_['data']}")
+    st.code(l_["rumus"], language=None)
+    st.markdown(l_["teks"])
+    spec = SM.putar(R).get(l_["kode"])
+    layar = st.empty()
+
+    def tampil(ks):
+        with layar.container():
+            if ks:
+                st.info("🎞️ " + SM.teks_bingkai(R, l_["kode"], ks))
+            else:
+                st.info("👉 " + SM.jelaskan_sel(R, l_["kode"], int(x), int(y)))
+            kol = st.columns(len(l_["panel"]))
+            for k, (key, jenis) in zip(kol, l_["panel"]):
+                k.markdown(SM.grid_html(R, key, jenis, l_["kode"], (int(x), int(y)), ks), unsafe_allow_html=True)
+            _tabel_sim(R, l_.get("tabel"), ks["o"] if ks else None)
+
+    if spec:
+        N = len(spec["frames"])
+        st.markdown("**🎞️ Simulasi bergerak piksel demi piksel**: tekan ▶ Putar, atau geser bingkai. "
+                    "<span style='color:#e3407c'>Merah muda</span> = piksel yang sedang dihitung, <span style='color:#ff8c1a'>oranye</span> = "
+                    "jendela + / ujung lintasan / kolom yang dijumlah, **?** putih = belum dihitung. Angka hitungan ikut berubah setiap bingkai.",
+                    unsafe_allow_html=True)
+        b1, b2, b3 = st.columns([3, 1, 1])
+        pos = b1.slider(f"Bingkai (0–{N - 1}; {N} = hasil akhir)", 0, N, N, key=f"sim_f_{kunci}_{i}")
+        laju = b2.selectbox("Laju", ["lambat", "sedang", "cepat"], index=1, key=f"sim_laju_{kunci}")
+        main = b3.button("▶ Putar", key=f"sim_play_{kunci}_{i}")
+        if main:
+            import time
+            if N <= 60:
+                tunda, lompat = {"lambat": 1.6, "sedang": 0.85, "cepat": 0.4}[laju], 1
+            else:
+                tunda, lompat = {"lambat": (0.3, 1), "sedang": (0.08, max(1, N // 150)), "cepat": (0.05, max(1, N // 50))}[laju]
+            idx = list(range(0, N, lompat))
+            if idx[-1] != N - 1:
+                idx.append(N - 1)
+            for j in idx:
+                tampil(SM.keadaan(spec, j))
+                time.sleep(tunda)
+        else:
+            tampil(SM.keadaan(spec, pos) if pos < N else None)
+    else:
+        tampil(None)
+    with st.expander("Parameter versi mini vs pipeline 256×256"):
+        st.dataframe(pd.DataFrame(R["param"], columns=["parameter", f"mini {R['M']}×{R['M']}", "pipeline 256×256", "catatan"]).astype(str),
+                     hide_index=True, width="stretch")
+
+
+def _tabel_sim(R: dict, tb, baris=None) -> None:
+    """Tabel pendamping simulasi mini. baris = baris Otsu yang sedang dicoba saat animasi (None = semua)."""
+    if tb in ("otsu1", "otsu2"):
+        o = R[tb]
+        st.caption("Histogram: " + " · ".join(f"n({v}) = {c_}" for v, c_ in o["nilai"].items()) + f" · N = {o['N']}")
+        df = pd.DataFrame(o["tabel"]).rename(columns={"n0": "n₀ (≤ t)", "n1": "n₁ (> t)", "w0": "w₀", "w1": "w₁", "mu0": "μ₀", "mu1": "μ₁", "sb2": "σ²_B"})
+        if baris is not None:
+            df = df.iloc[:baris + 1]
+            best = df["σ²_B"].idxmax()
+            st.dataframe(df.style.apply(lambda r_: ["background-color: rgba(255,140,26,.35)" if r_.name == baris else
+                                                    ("background-color: rgba(63,211,163,.3)" if r_.name == best else "")] * len(r_), axis=1),
+                         hide_index=True, width="stretch")
+            st.caption(f"Sudah dicoba {baris + 1} dari {len(o['tabel'])} nilai t. Oranye = sedang dicoba, hijau = σ²_B terbesar sejauh ini.")
+        else:
+            st.dataframe(df, hide_index=True, width="stretch")
+            st.caption(f"σ²_B terbesar di t = {o['t']}. σ²_T = {o['sT2']}, η = {o['eta']}.")
+    elif tb == "profil":
+        x0 = R["kotak"][0]
+        st.dataframe(pd.DataFrame({"kolom x": range(R["M"]), "P_x": R["Px"],
+                                   "Ī(x)": [R["Ibar"][j - x0] if x0 <= j <= R["kotak"][1] else "" for j in range(R["M"])]}).T.astype(str),
+                     width="stretch")
+    elif tb == "kupas":
+        c_ = R["contoh_kupas"]
+        st.caption(f"Contoh kupas dari kiri di baris y = {c_['y']}: run = hasil kali G dari tepi kiri kotak sampai titik itu.")
+        st.dataframe(pd.DataFrame({"x": [j + c_["x0"] for j in range(len(c_["G"]))], "G": c_["G"], "run": c_["run"]}).T, width="stretch")
+    elif tb in ("komp_E", "komp_S"):
+        st.dataframe(pd.DataFrame(R[tb]), hide_index=True, width="stretch")
+
+
+# ================================================================ materi per tahap (Mia, Afif, Arya, Wuli, Bryan): sama dengan demo HTML
+NAMA_TAHAP = {"mia": "Mia", "afif": "Afif", "arya": "Arya", "wuli": "Wuli", "bryan": "Bryan"}
+TINGGI_PEMUTAR = {"mia": 1250, "afif": 1150, "arya": 1250, "wuli": 1350, "bryan": 1050}
+
+
+@st.cache_data(show_spinner="Menyiapkan simulasi mini ...")
+def _data_tahap(hasil_dir: str) -> dict:
+    import json
+    import simulasi_tahap as ST
+    from paru.tahap4_model import muat_model
+    h = Path(hasil_dir)
+    df = pd.read_csv(h / "semua_citra.csv")
+    stat = pd.read_csv(h / "3_fitur" / "statistik_fitur_latih.csv")
+    data = ST.semua(df, muat_model(h / "4_model" / "model.pkl"), stat)
+    return {k: json.dumps(v, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/") for k, v in data.items()}
+
+
+@st.cache_data
+def _pemutar_js() -> str:
+    return (Path(__file__).resolve().parent / "simulasi_pemutar.js").read_text(encoding="utf-8")
+
+
+def _html_pemutar(js_data: str, fungsi: str) -> str:
+    """Halaman kecil untuk components.html: simulasi_pemutar.js yang SAMA dengan demo HTML, warna tema aplikasi."""
+    return ('<!doctype html><html><head><meta charset="utf-8"><style>'
+            ':root{--ink:#e6e9ff;--muted:#9aa5c8;--line:#2b3366;--paper:#0f1430;--surface:#1a2150}'
+            'body{margin:0;padding:2px 4px;background:#0f1430;color:#e6e9ff;font:15px/1.5 "Source Sans Pro","Segoe UI",sans-serif}'
+            'details summary{cursor:pointer}</style></head><body><div id="root"></div>'
+            f"<script>{_pemutar_js()}</script><script>const DATA = {js_data};SP.{fungsi}(document.getElementById('root'), DATA);</script>"
+            # bingkai mengikuti tinggi isi (langkah berganti -> tinggi berganti), supaya tidak ada ruang kosong / scroll ganda;
+            # bila bingkai tidak boleh diakses (beda origin), tinggi tetap dari Python dan isi bisa di-scroll
+            "<script>(function(){try{const f=window.frameElement,r=document.getElementById('root');if(!f)return;"
+            "const w=f.parentElement&&/stElementContainer/.test(f.parentElement.className)?f.parentElement:null;"
+            "const ukur=()=>{const h=Math.ceil(r.getBoundingClientRect().height)+12;if(h<=40)return;"
+            "f.style.height=h+'px';if(w){w.style.height=h+'px';w.style.flexBasis=h+'px';}};"
+            "new ResizeObserver(ukur).observe(r);ukur();}catch(e){}})();</script>"
+            "</body></html>")
+
+
+def materi_tahap(k: str, hasil_dir: Path) -> None:
+    """Untuk tab Mia/Afif/Arya/Wuli/Bryan: data apa yang dipakai, kamus simbol, simulasi mini bergerak, ilustrasi semua langkah."""
+    from materi import ALUR_TAHAP, SIMBOL_TAHAP
+    nm = NAMA_TAHAP[k]
+    A = ALUR_TAHAP[k]
+    with st.container(border=True):
+        st.markdown(f"#### 🔎 Data apa yang dipakai {nm}?")
+        st.markdown(A["inti"], unsafe_allow_html=True)
+        st.markdown('<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:.85rem">' + " → ".join(
+            f'<span style="border:1px solid #3d5afe;border-radius:999px;padding:2px 10px;color:#9fb0ff">{r[0]}</span>' for r in A["alur"]) + "</div>",
+            unsafe_allow_html=True)
+        st.dataframe(pd.DataFrame(A["alur"], columns=["langkah", "data yang masuk", "yang dihitung", "keluaran"]), hide_index=True, width="stretch")
+        with st.expander(f"📖 Kamus simbol {nm}: cara membaca dan artinya ({len(SIMBOL_TAHAP[k])} simbol)"):
+            st.dataframe(pd.DataFrame(SIMBOL_TAHAP[k], columns=["simbol", "cara baca", "arti"]), hide_index=True, width="stretch")
+    data = _data_tahap(str(hasil_dir))[k]
+    st.markdown(f"#### 🧪 Simulasi hitung tangan bergerak ({nm})")
+    st.caption("Pilih langkah, tekan ▶ Putar atau geser bingkai; klik kotak di grid untuk melompat ke saat kotak itu dihitung. "
+               "Isi, rumus, dan animasinya sama persis dengan demo HTML (menu 1).")
+    _bingkai(_html_pemutar(data, "pasang"), TINGGI_PEMUTAR[k])
+    with st.expander(f"🖼️ Ilustrasi semua langkah sekaligus ({nm}, hasil akhir tiap langkah)"):
+        _bingkai(_html_pemutar(data, "galeri"), 900)
+    video_tahap(k, data, hasil_dir)
+
+
+def video_tahap(k: str, data_json: str, hasil_dir: Path) -> None:
+    """Video simulasi tahap ini (isi sama dengan pemutar): siap pakai dari menu 6, atau dibuat di sini."""
+    import json
+    import video_tahap as VT
+    nm = NAMA_TAHAP[k]
+    jadi = Path(hasil_dir) / "video" / f"simulasi_{k}.mp4"
+    with st.expander(f"🎬 Video simulasi {nm} (kenapa setiap langkah + data yang dihitung + animasi, ±2–3 menit)"):
+        if jadi.exists():
+            st.video(str(jadi))
+            st.caption(f"File: `{jadi}` (dibuat menu 6 / `alat\\buat_video_tahap.py`).")
+        else:
+            st.caption("Belum ada file video. Buat lewat MULAI.bat menu 6, atau tekan tombol di bawah.")
+        if st.button(f"🎬 Buat video MP4 {nm}", key=f"vt_mp4_{k}"):
+            with st.spinner("Membuat video… (sekitar 10–20 detik)"):
+                import animasi_masking as AM
+                isi, jenis = AM.mp4_bytes(VT.bingkai_semua(k, json.loads(data_json)))
+            if isi is None:
+                st.error("Video tidak bisa dibuat di komputer ini.")
+            else:
+                if jenis == "h264":
+                    st.video(isi, format="video/mp4")
+                else:
+                    st.info("ffmpeg tidak ditemukan, jadi video memakai codec mp4v: tidak bisa diputar di browser, tetapi bisa di VLC, "
+                            "Windows Media Player, dan PowerPoint. Untuk H.264: pip install imageio-ffmpeg.")
+                st.download_button("⬇ Unduh MP4", isi, file_name=f"simulasi_{k}.mp4", mime="video/mp4", key=f"vt_dl_{k}")
+
+
+def _bingkai(html: str, tinggi: int) -> None:
+    """st.iframe (Streamlit baru) atau components.html (lama)."""
+    if hasattr(st, "iframe"):
+        st.iframe(html, height=tinggi)
+    else:
+        import streamlit.components.v1 as components
+        components.html(html, height=tinggi, scrolling=True)
+
+
+def materi_masking(c, kunci: str) -> None:
+    alur_data()
+    kamus_simbol()
+    animasi(c, kunci)
+    galeri_langkah(c, kunci)
+    simulasi_mini(kunci)
+
+
+def konteks(A, r, model, THR, STAT, SKOR, R, P, X, Y, H, nama, bagian, hasil_dir: Path, root: Path):
+    """Semua data satu rontgen untuk fungsi bab_*(c). Dipakai tab Belajar dan tab Segmentasi di app_uji.py."""
     c = type("Ctx", (), {})()
     c.A, c.r, c.model, c.THR, c.STAT, c.SKOR, c.R, c.P, c.X, c.Y, c.H = A, r, model, THR, STAT, SKOR, R, P, X, Y, H
     c.f, c.pc = H.f, H.pc
@@ -2114,6 +2315,17 @@ def tampilkan(A, r, model, THR, STAT, SKOR, R, P, X, Y, H, nama, bagian, hasil_d
     c.pre, c.seg, c.ex = r["pre"], r["seg"], r["extra"]
     c.gray, c.sq = A["gray"], A["sq"]
     c.rs, c.cl, c.hl = c.pre["resize"], c.pre["clahe"], c.pre["halus"]
+    return c
+
+
+# ================================================================ pintu masuk
+def tampilkan(A, r, model, THR, STAT, SKOR, R, P, X, Y, H, nama, bagian, hasil_dir: Path, root: Path) -> None:
+    st.markdown(CSS, unsafe_allow_html=True)
+    st.markdown("Bab-bab di bawah membedah **rontgen yang sedang dibuka** tahap demi tahap: data apa yang masuk, apa yang dihitung, "
+                "bagaimana cara menghitungnya (dengan angka asli), keputusan apa yang diambil program, dan apa keluarannya. "
+                "Titik (x, y) dari slider di atas dipakai untuk hitungan per piksel. Tanda ✔ = hasil hitung ulang sama dengan pipeline.")
+    bab = st.selectbox("Pilih bab", BAB, index=4, key="bl_bab")
+    c = konteks(A, r, model, THR, STAT, SKOR, R, P, X, Y, H, nama, bagian, hasil_dir, root)
     fungsi = [bab_peta, bab_data, bab_sinyal, bab_praproses, bab_otsu, bab_masking, bab_kotak, bab_kupas, bab_morfologi, bab_qc, bab_kenapa, bab_fitur, bab_lr, bab_eval]
     _dasar(BAB.index(bab))
     fungsi[BAB.index(bab)](c)

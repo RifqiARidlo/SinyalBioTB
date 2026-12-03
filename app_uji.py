@@ -32,6 +32,8 @@ from paru.tahap3_fitur import FEATURE_NAMES, arti_fitur, glcm_manual  # noqa: E4
 from paru.tahap4_model import langkah_prediksi, muat_model  # noqa: E402
 from paru.tahap5_evaluasi import auc_rank, confusion  # noqa: E402
 from paru.demo import kode_sumber  # noqa: E402
+import belajar  # noqa: E402
+import materi  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent
 HASIL = ROOT / "hasil" if (ROOT / "hasil" / "4_model" / "model.pkl").exists() else ROOT / "hasil_uji"   # hasil_uji = data sintetis
@@ -125,6 +127,31 @@ def titik(im: np.ndarray, x: int, y: int, ukuran: int = 8) -> np.ndarray:
     h = int(ukuran * sc / 2)
     cv2.rectangle(out, (int(x * sc) - h, int(y * sc) - h), (int(x * sc) + h, int(y * sc) + h), (255, 77, 109), max(1, int(sc)))
     return out
+
+
+# ---------------------------------------------------------------- gambar yang bisa DIKLIK untuk memilih titik (sama seperti demo HTML)
+import base64  # noqa: E402
+import hashlib  # noqa: E402
+
+import streamlit.components.v1 as components  # noqa: E402
+
+_KLIK = components.declare_component("klik_citra", path=str(ROOT / "komponen" / "klik_citra"))
+_KLIK_N: dict = {}
+
+
+def klik_img(col, im: np.ndarray, caption: str = "", width="stretch", **_) -> None:
+    """Pengganti col.image() untuk citra 256-an yang menampilkan titik inspeksi: klik → titik (x, y) pindah ke sana.
+    Nilai klik dibaca di atas slider titik (lihat 'titik inspeksi bersama'), jadi semua tab ikut berubah."""
+    ok, buf = cv2.imencode(".png", cv2.cvtColor(np.ascontiguousarray(im), cv2.COLOR_RGB2BGR) if im.ndim == 3 else im)
+    dasar = "klik_" + hashlib.md5(caption.encode("utf-8")).hexdigest()[:10]
+    _KLIK_N[dasar] = _KLIK_N.get(dasar, 0) + 1
+    arg = dict(src="data:image/png;base64," + base64.b64encode(buf.tobytes()).decode(), caption=caption, n=N,
+               lebar=None if width == "stretch" else int(width), key=f"{dasar}_{_KLIK_N[dasar]}", default=None)
+    if hasattr(col, "__enter__"):
+        with col:
+            _KLIK(**arg)
+    else:
+        _KLIK(**arg)
 
 
 def gambar(w=7.0, h=2.6):
@@ -280,7 +307,7 @@ STT = STAT.set_index("fitur")
 # ---------------------------------------------------------------- sidebar
 with st.sidebar:
     st.title("🫁 TBChestXray")
-    st.caption("Deteksi Tuberkulosis pada Rontgen Dada dengan Segmentasi Paru Otsu, 12 Fitur Statistik-Tekstur, dan Logistic Regression. **Alat belajar, bukan alat diagnosis.**")
+    st.caption("Deteksi Tuberkulosis pada Citra Rontgen Dada dengan Segmentasi Paru Otsu, 12 Fitur Statistik-Tekstur, dan Logistic Regression. **Alat belajar, bukan alat diagnosis.**")
     if HASIL.name == "hasil_uji":
         st.warning("Model dari data SINTETIS: angkanya tidak bermakna medis.")
     st.markdown(f"**Model:** Logistic Regression (C = {M4['C']}, balanced), 12 fitur  \n"
@@ -308,7 +335,7 @@ with st.sidebar:
 
 # ---------------------------------------------------------------- unggah
 st.title("TBChestXray · aplikasi uji")
-st.caption("Deteksi Tuberkulosis pada Rontgen Dada dengan Segmentasi Paru Otsu, 12 Fitur Statistik-Tekstur, dan Logistic Regression, langkah demi langkah.")
+st.caption("Deteksi Tuberkulosis pada Citra Rontgen Dada dengan Segmentasi Paru Otsu, 12 Fitur Statistik-Tekstur, dan Logistic Regression, langkah demi langkah.")
 up = st.file_uploader("Tarik dan lepas (drag-and-drop) satu citra rontgen dada di sini", type=["png", "jpg", "jpeg", "bmp"], key="upload")
 data, nama, label = None, None, None
 if up is not None:
@@ -360,13 +387,27 @@ if st.session_state.get("px_file") != nama:
     ys, xs = np.nonzero(seg["kanan"]) if seg["kanan"].any() else (np.array([N // 2]), np.array([N // 2]))
     st.session_state["px_x"], st.session_state["px_y"] = int(np.median(xs)), int(np.median(ys))
     st.session_state["px_file"] = nama
+_KLIK_N.clear()
+_klik = [v for k_, v in st.session_state.items() if str(k_).startswith("klik_") and isinstance(v, dict) and "t" in v]
+if _klik:
+    _baru = max(_klik, key=lambda v: v["t"])
+    if _baru["t"] != st.session_state.get("klik_t_proses"):
+        st.session_state["klik_t_proses"] = _baru["t"]
+        st.session_state["px_x"] = int(np.clip(_baru["x"], 4, N - 5))
+        st.session_state["px_y"] = int(np.clip(_baru["y"], 4, N - 5))
+st.caption("🖱️ Klik gambar mana saja yang bertanda kotak merah muda untuk memindahkan titik yang diperiksa (atau geser slider).")
 k1, k2 = st.columns(2)
 k1.slider("Titik yang diperiksa: kolom x (dipakai semua tab untuk matriks dan hitungan)", 4, N - 5, key="px_x")
 k2.slider("baris y", 4, N - 5, key="px_y")
 X, Y = st.session_state["px_x"], st.session_state["px_y"]
 
 tabs = st.tabs(["0. Pipeline 14 tahap", "1. Pra-proses (Afif)", "2. Segmentasi Otsu (Ridlo)", "3. Fitur (Arya)",
-                "4. Keputusan LR (Wuli)", "5. Evaluasi AUC & akurasi (Bryan)", "Kelas & kondisi paru", "📚 Belajar mendalam"])
+                "4. Keputusan LR (Wuli)", "5. Evaluasi AUC & akurasi (Bryan)", "Kelas & kondisi paru (Mia)", "📚 Belajar mendalam",
+                "🎓 Panduan ujian"])
+from types import SimpleNamespace  # noqa: E402
+BL = belajar.konteks(A, r, model, THR, STAT, SKOR, R, P, X, Y,
+                     SimpleNamespace(f=f, pc=pc, kotak=kotak, titik=titik, klik=klik_img, clahe_titik=clahe_titik, gauss_titik=gauss_titik),
+                     nama, bagian, HASIL, ROOT)
 
 # ================================================================ 0. PIPELINE
 sq, rs, cl, hl = A["sq"], pre["resize"], pre["clahe"], pre["halus"]
@@ -834,6 +875,7 @@ def tahap_fitur12() -> None:
 
 
 with tabs[0]:
+    belajar.dasar_kotak([0])   # dasar & rumus baku paling atas (isi sama dengan demo HTML)
     TAHAP_ARYA = [("10 · z-score", tahap_z), ("11 · GLCM", tahap_glcm), ("12 · Kekasaran lokal", tahap_kasar), ("13 · 12 fitur", tahap_fitur12)]
     nama_t = [f"{i + 1} · {t['t']}" for i, t in enumerate(TAHAP)] + [n_ for n_, _ in TAHAP_ARYA] + ["14 · Logistic regression"]
     kunci([[f"{len(nama_t)} tahap", "urutan sama untuk setiap gambar", ""], ["0–255 → 0/1", "Otsu mengubah abu-abu menjadi masker", "tb"],
@@ -853,8 +895,8 @@ with tabs[0]:
                 im = kotak(im, seg)
             return titik(im, X, Y)
         a1, a2 = st.columns(2)
-        a1.image(gb(T["a"], T["bin_a"], False), caption=f"INPUT · {T['lab_a']}", width="stretch")
-        a2.image(gb(T["b"], T["bin_b"], True), caption=f"OUTPUT · {T['lab_b']}", width="stretch")
+        klik_img(a1, gb(T["a"], T["bin_a"], False), caption=f"INPUT · {T['lab_a']}", width="stretch")
+        klik_img(a2, gb(T["b"], T["bin_b"], True), caption=f"OUTPUT · {T['lab_b']}", width="stretch")
         legenda([("ring", "#ff4d6d", "titik yang diperiksa")] + ([("ring", "#ffd23c", "kotak toraks"), ("line", "#5ae68c", "garis tengah")] if T.get("box") else [])
                 + ([("box", "rgb(80,80,235)", "paru kanan"), ("box", "rgb(235,140,50)", "paru kiri")] if T.get("warna") else []))
         b1, b2 = st.columns(2)
@@ -888,14 +930,14 @@ with tabs[0]:
                 im[d > 0] = (np.array([232, 64, 127]) * np.clip(d[d > 0] / 40, .25, 1)[:, None]).astype(np.uint8)
                 im[d < 0] = (np.array([47, 107, 240]) * np.clip(-d[d < 0] / 40, .25, 1)[:, None]).astype(np.uint8)
                 cA, cB = st.columns([1, 1])
-                cA.image(titik(im, X, Y), caption="peta selisih output − input", width="stretch")
+                klik_img(cA, titik(im, X, Y), caption="peta selisih output − input", width="stretch")
                 cB.markdown(f"- piksel berubah: **{pc((d != 0).mean())}**\n- rata-rata |selisih|: **{f(np.abs(d).mean(), 1)}** level\n"
                             f"- naik paling banyak +{int(d.max())}, turun paling banyak {int(d.min())}")
                 with cB:
                     legenda([("box", "rgb(232,64,127)", "lebih terang"), ("box", "rgb(47,107,240)", "lebih gelap"), ("box", "#1e1e1e", "sama")])
         elif not T["bin_a"] and T["bin_b"]:
             cA, cB = st.columns(2)
-            cA.image(kotak(titik(overlay(a, [(b.astype(bool), (232, 64, 127))], .5), X, Y), seg), caption="output ditumpuk di atas input", width="stretch")
+            klik_img(cA, kotak(titik(overlay(a, [(b.astype(bool), (232, 64, 127))], .5), X, Y), seg), caption="output ditumpuk di atas input", width="stretch")
             cB.markdown(f"- 256 kemungkinan nilai → **2 nilai** (0 dan 1)\n- piksel bernilai 1: **{f(int(b.sum()), 0)}** dari {f(b.size, 0)} ({pc(b.mean())})\n"
                         "- kecerahan asli tidak hilang: citra input tetap disimpan dan dipakai Arya")
             with cB:
@@ -907,7 +949,7 @@ with tabs[0]:
             im[a_ & ~b_] = (232, 64, 127)
             im[~a_ & b_] = (47, 107, 240)
             cA, cB = st.columns(2)
-            cA.image(kotak(titik(im, X, Y), seg), caption="perubahan masker", width="stretch")
+            klik_img(cA, kotak(titik(im, X, Y), seg), caption="perubahan masker", width="stretch")
             cB.markdown(f"- dibuang (1 → 0): **{f(int((a_ & ~b_).sum()), 0)}** piksel\n- ditambah (0 → 1): **{f(int((~a_ & b_).sum()), 0)}** piksel\n"
                         f"- piksel bernilai 1: {f(int(a_.sum()), 0)} → {f(int(b_.sum()), 0)}")
             with cB:
@@ -976,6 +1018,8 @@ with tabs[0]:
 
 # ================================================================ 1. PRA-PROSES
 with tabs[1]:
+    belajar.dasar_kotak([2, 3])   # dasar & rumus baku paling atas (isi sama dengan demo HTML)
+    belajar.materi_tahap("afif", HASIL)   # data yang dipakai, kamus simbol, simulasi mini bergerak, ilustrasi (sama dengan demo)
     kunci([[f"{sq.shape[0]} → {N}", "resize: jumlah piksel tinggal ¼", ""], ["rata-rata 2×2", "bukan ambil 1 piksel (cegah aliasing)", ""],
            [f"clip {int(C.CLAHE_CLIP * 4)}", "CLAHE per petak 32×32 + interpolasi", ""], ["fitur ← resize", "CLAHE dan Gaussian hanya untuk Otsu", "nr"]])
     mudah(["<b>Grayscale</b>: 3 angka warna per titik menjadi 1 angka kecerahan 0–255.",
@@ -990,8 +1034,8 @@ with tabs[1]:
         col.image(im, caption=cap, width="stretch")
     st.markdown("**Bukti ukuran berubah: digambar sesuai jumlah pikselnya** (lebar sebenarnya, tidak diregangkan)")
     u1, u2 = st.columns([2, 1])
-    u1.image(titik(rgb(sq), X, Y, 32), caption=f"SEBELUM · {sq.shape[0]} × {sq.shape[0]} = {f(sq.size, 0)} piksel", width=min(512, sq.shape[0]))
-    u2.image(titik(rgb(rs), X, Y, 32), caption=f"SESUDAH · {N} × {N} = {f(N * N, 0)} piksel (¼)", width=N)
+    klik_img(u1, titik(rgb(sq), X, Y, 32), caption=f"SEBELUM · {sq.shape[0]} × {sq.shape[0]} = {f(sq.size, 0)} piksel", width=min(512, sq.shape[0]))
+    klik_img(u2, titik(rgb(rs), X, Y, 32), caption=f"SESUDAH · {N} × {N} = {f(N * N, 0)} piksel (¼)", width=N)
     st.markdown("**Zoom daerah yang sama** (kotak pink di atas): piksel asli vs piksel baru")
 
     def zoom(a, cx, cy, n, k):
@@ -1045,12 +1089,14 @@ with tabs[1]:
 
 # ================================================================ 2. SEGMENTASI
 with tabs[2]:
+    belajar.dasar_kotak([4, 5, 6, 7, 8, 9, 10])   # dasar & rumus baku paling atas (isi sama dengan demo HTML)
     kunci([[f"t₂ = {o2['t']}", "batas gelap Otsu 2 rontgen ini", ""], ["kupas tepi", "buang gelap di luar dinding dada", ""],
            [f"{seg['n_komponen']['paru']} paru", "ditemukan (harus 2)", "ok" if seg["n_komponen"]["paru"] == 2 else "tb"], [pc(seg["luas_paru"]), "luas paru / citra", "nr"]])
     mudah(["Paru terlihat <b>gelap</b> karena berisi udara; tulang dan jantung <b>terang</b>.",
            "Otsu mencoba semua batas t dari 0 sampai 255 dan memilih yang membuat kelompok gelap dan terang paling terpisah.",
            "Otsu 1 di seluruh citra → tubuh dan <b>kotak toraks</b>. Otsu 2 di dalam kotak → paru.",
            "Noise dibersihkan: daerah gelap di luar dinding dada dikupas, potongan kecil dibuang, lubang ditutup."])
+    belajar.materi_masking(BL, "app")    # data yang dipakai, kamus simbol, animasi M1–M8
     st.markdown("**Animasi Otsu: geser t, lihat piksel mana yang dianggap gelap**")
     mode = st.radio("Otsu", ["Otsu 2 · dalam kotak toraks", "Otsu 1 · seluruh citra"], horizontal=True, key="omode")
     o = o2 if mode.startswith("Otsu 2") else o1
@@ -1068,7 +1114,7 @@ with tabs[2]:
     if mode.startswith("Otsu 2"):
         im[~seg["kotak"]] = (im[~seg["kotak"]] * .45).astype(np.uint8)
         im = kotak(im, seg, False)
-    s1.image(titik(im, X, Y), caption=f"biru = piksel ≤ t = {t}", width="stretch")
+    klik_img(s1, titik(im, X, Y), caption=f"biru = piksel ≤ t = {t}", width="stretch")
     with s2:
         fig, ax = gambar(6, 2.6)
         ax.bar(range(256), o["hist"], color=[NBLUE if i <= t else "#5d6589" for i in range(256)], width=1)
@@ -1092,7 +1138,6 @@ with tabs[2]:
                (overlay(cl, [(seg["kanan"], KANAN), (seg["kiri"], KIRI)], .6), "5 · isi lubang: kanan biru, kiri jingga")]
     for col, (im, cap) in zip(cols, langkah):
         col.image(kotak(im, seg), caption=cap, width="stretch")
-    import belajar  # noqa: E402
     _kp = belajar._komponen_paru(seg)
     _dibuang = _kp["tabel"][_kp["tabel"]["keputusan"] == "dibuang"]
     st.caption("Rumus lengkap setiap masker (M1–M8), arti tiap komponen, dan alasannya: tab 📚 Belajar mendalam → bab 4b Masking lengkap.")
@@ -1113,9 +1158,9 @@ with tabs[2]:
         st.caption("Penjelasan lengkap (jejak keputusan per piksel, sebab batas bawah per kolom): tab 📚 Belajar mendalam → bab 8b.")
     st.markdown("**Perbandingan: citra awal · hasil Otsu · masker akhir** (nilai 8×8 di titik yang dipilih)")
     q1, q2, q3 = st.columns(3)
-    q1.image(titik(rgb(hl), X, Y), caption="citra halus (0–255)", width="stretch")
-    q2.image(titik(kotak(rgb(seg["gelap"], True), seg, False), X, Y), caption=f"Otsu 2: 1 bila ≤ {o2['t']} dan di kotak", width="stretch")
-    q3.image(titik(rgb(seg["paru"], True), X, Y), caption="masker akhir: 1 = paru", width="stretch")
+    klik_img(q1, titik(rgb(hl), X, Y), caption="citra halus (0–255)", width="stretch")
+    klik_img(q2, titik(kotak(rgb(seg["gelap"], True), seg, False), X, Y), caption=f"Otsu 2: 1 bila ≤ {o2['t']} dan di kotak", width="stretch")
+    klik_img(q3, titik(rgb(seg["paru"], True), X, Y), caption="masker akhir: 1 = paru", width="stretch")
     q1.table(matriks(hl, X, Y, 8))
     q2.table(matriks(seg["gelap"], X, Y, 8, True))
     q3.table(matriks(seg["paru"], X, Y, 8, True))
@@ -1126,10 +1171,16 @@ with tabs[2]:
     else:
         st.error(f"QC gagal: {seg['alasan']}. Di pipeline, citra seperti ini tidak dipakai melatih atau menilai model.")
     st.dataframe(pd.DataFrame(R["tahap2"]).rename(columns={"persen_berhasil": "% berhasil"}), hide_index=True, width="stretch")
+    with st.expander("Batas toraks dari Otsu 1: profil kolom/baris, kotak K, garis tengah (rinci)"):
+        belajar.bab_kotak(BL)
+    with st.expander("Masking lengkap M1–M8: rumus, arti setiap komponen, angka rontgen ini, dan alasannya", expanded=True):
+        belajar.bab_masking(BL, dengan_materi=False)
     kode("ridlo")
 
 # ================================================================ 3. FITUR
 with tabs[3]:
+    belajar.dasar_kotak([11])   # dasar & rumus baku paling atas (isi sama dengan demo HTML)
+    belajar.materi_tahap("arya", HASIL)   # data yang dipakai, kamus simbol, simulasi mini bergerak, ilustrasi (sama dengan demo)
     if not ada_paru:
         st.warning("Fitur tidak bisa dihitung karena paru kanan atau kiri tidak ditemukan.")
     else:
@@ -1145,11 +1196,11 @@ with tabs[3]:
         zz = np.clip((z + 2.5) / 5, 0, 1)
         zm = np.dstack([zz * 232 + (1 - zz) * 47, zz * 64 + (1 - zz) * 107, zz * 127 + (1 - zz) * 240]).astype(np.uint8)
         zm[~seg["paru"]] = (rs[~seg["paru"]] * .3).astype(np.uint8)[:, None]
-        a.image(titik(zm, X, Y), caption="peta z di paru: pink = lebih terang dari toraks, biru = lebih gelap", width="stretch")
+        klik_img(a, titik(zm, X, Y), caption="peta z di paru: pink = lebih terang dari toraks, biru = lebih gelap", width="stretch")
         kk = np.clip(ex["kasar"] / 2.5, 0, 1)
         km = (np.dstack([kk, kk ** 2, .2 * (1 - kk)]) * 255).astype(np.uint8)
         km[~seg["paru"]] = (rs[~seg["paru"]] * .3).astype(np.uint8)[:, None]
-        b.image(titik(km, X, Y), caption="peta kekasaran lokal (std 7×7): terang = belang", width="stretch")
+        klik_img(b, titik(km, X, Y), caption="peta kekasaran lokal (std 7×7): terang = belang", width="stretch")
         v = int(rs[Y, X])
         win = rs[max(0, Y - 3):Y + 4, max(0, X - 3):X + 4].astype(float)
         F = r["fitur"]
@@ -1162,6 +1213,8 @@ with tabs[3]:
 
 # ================================================================ 4. KEPUTUSAN
 with tabs[4]:
+    belajar.dasar_kotak([12])   # dasar & rumus baku paling atas (isi sama dengan demo HTML)
+    belajar.materi_tahap("wuli", HASIL)   # data yang dipakai, kamus simbol, simulasi mini bergerak, ilustrasi (sama dengan demo)
     if P is None:
         st.warning("Tidak ada keputusan: segmentasi gagal.")
     else:
@@ -1226,6 +1279,8 @@ with tabs[4]:
 
 # ================================================================ 5. EVALUASI
 with tabs[5]:
+    belajar.dasar_kotak([13])   # dasar & rumus baku paling atas (isi sama dengan demo HTML)
+    belajar.materi_tahap("bryan", HASIL)   # data yang dipakai, kamus simbol, simulasi mini bergerak, ilustrasi (sama dengan demo)
     kunci([[f(E["auc"]), "AUC data uji", "ok"], [pc(E["sensitivitas"]), "sensitivitas: TB tertangkap", "tb"], [pc(E["spesifisitas"]), "spesifisitas: Normal benar", "nr"],
            [f(E.get("auc_nlm")), "AUC NLM: tidak menyontek rumah sakit", ""]])
     st.caption(f"Rontgen yang sedang dibuka hanya satu titik. Angka di bawah dihitung dari semua {len(SKOR)} citra uji (hasil/5_evaluasi/skor_uji.csv).")
@@ -1257,6 +1312,8 @@ with tabs[5]:
 
 # ================================================================ KELAS
 with tabs[6]:
+    belajar.dasar_kotak([1])   # dasar & rumus baku paling atas (isi sama dengan demo HTML)
+    belajar.materi_tahap("mia", HASIL)   # data yang dipakai, kamus simbol, simulasi mini bergerak, ilustrasi (sama dengan demo)
     sp = {f"{rw['bagian']}{rw['kelas']}": rw["n"] for rw in D0["split"]}
     q = {rw["kelas"]: rw for rw in R["tahap2"] if rw["sumber"] == "SEMUA"}
     src = {}
@@ -1282,8 +1339,26 @@ with tabs[6]:
 
 # ================================================================ BELAJAR MENDALAM (belajar.py)
 with tabs[7]:
-    import belajar  # noqa: E402
-    from types import SimpleNamespace  # noqa: E402
     belajar.tampilkan(A, r, model, THR, STAT, SKOR, R, P, X, Y,
-                      SimpleNamespace(f=f, pc=pc, kotak=kotak, titik=titik, clahe_titik=clahe_titik, gauss_titik=gauss_titik),
+                      SimpleNamespace(f=f, pc=pc, kotak=kotak, titik=titik, klik=klik_img, clahe_titik=clahe_titik, gauss_titik=gauss_titik),
                       nama, bagian, HASIL, ROOT)
+
+# ================================================================ PANDUAN UJIAN (isi sama dengan tab 'Panduan ujian' di demo HTML)
+with tabs[8]:
+    st.markdown("Satu baris per tahap: siapa yang menjelaskan, bukti visual mana yang ditunjukkan, dan apa tujuan teknisnya.")
+    st.dataframe(pd.DataFrame(materi.UJIAN_TAHAP, columns=["tahap", "pemilik", "bukti visual (demo HTML)", "tujuan teknis"]),
+                 hide_index=True, width="stretch")
+    st.markdown("**Alur satu kalimat**")
+    st.markdown(materi.UJIAN_ALUR.format(auc=f(E["auc"]), sens=pc(E["sensitivitas"]), spes=pc(E["spesifisitas"]), auc_nlm=f(E.get("auc_nlm"))),
+                unsafe_allow_html=True)
+    kol = st.columns(2)
+    for j, (siapa, qs) in enumerate(materi.UJIAN_QA.items()):
+        with kol[j % 2]:
+            st.markdown(f"**{siapa}**")
+            for q_, a_ in qs:
+                with st.expander(q_):
+                    st.markdown(a_)
+    st.markdown("**Pertanyaan untuk seluruh tim**")
+    for q_, a_ in materi.UJIAN_TIM:
+        with st.expander(q_):
+            st.markdown(a_)
