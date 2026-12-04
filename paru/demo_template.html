@@ -245,6 +245,16 @@ pre.code { font-family: var(--f-mono); font-size: .78rem; line-height: 1.55; bac
 .bukuR{border:1px solid var(--line);border-radius:10px;padding:6px 10px;margin-top:6px}.bukuR>summary{cursor:pointer}
 .bukuImg{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}.bukuImg figure{flex:1 1 300px;max-width:100%}.bukuImg img{display:block;width:100%;height:auto;margin:0 auto}
 .tabRidlo th,.bukuR th{text-transform:none;letter-spacing:0}
+.lr-daftar { display: grid; gap: 10px; min-width: 0; }
+.lr-grup { margin: 6px 0 0; font-size: 1rem; }
+.lr-atas { display: flex; flex-wrap: wrap; gap: 10px 18px; justify-content: space-between; align-items: center; }
+.lr-atas > div:first-child { flex: 1 1 260px; }
+.lr-atas h4, .lr-atas p { margin: 0 0 4px; }
+.lr-angka { text-align: right; max-width: 250px; margin-left: auto; }
+.lr-angka > b { display: block; font-size: 1.8rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.lr-angka span { font-size: 0.8rem; color: var(--muted); }
+.lr-daftar h5 { margin: 8px 0 0; font-size: 0.9rem; }
+#wLebihIsi { gap: 12px; }
 </style>
 
 <header class="top">
@@ -303,7 +313,7 @@ function S(i = state.si) {
   return cache[i];
 }
 const N = 256;
-const state = { si: 0, pipa: 0, tab: "pipa", px: null, t: null, otsuMode: 2, playing: false, afif: "resize", ridloStep: 5, wuli: 1, thr: null };
+const state = { si: 0, pipa: 0, tab: "pipa", px: null, t: null, otsuMode: 2, playing: false, afif: "resize", ridloStep: 5, thr: null };
 
 /* ---------------- canvas ---------------- */
 function paint(cv, arr, w, h, tint) {
@@ -1341,69 +1351,70 @@ asim_median = |${fmt(F.kanan_median, 3)} − (${fmt(F.kiri_median, 3)})| = <b>${
 }
 
 /* ======================= WULI ======================= */
+// Kartu ringkas Tahap 4 (teks: materi.lr_langkah, sama dengan aplikasi). Dipakai di tab Wuli dan tahap terakhir Pipeline.
+function lrContoh(s, k) {
+  const P = s.prediksi, T = P.tabel;
+  const tabel = (kepala, baris) => `<div class="scroll"><table><tr><th class="l">Fitur</th>${kepala.map((h) => `<th>${h}</th>`).join("")}</tr>${baris}</table></div>`;
+  if (k === "skala") return tabel(["x", "rata-rata", "sd", "x′"], T.map((r) => `<tr><td class="l mono small">${r.fitur}</td><td>${fmt(r.x, 3)}</td><td>${fmt(r.rata2_latih, 3)}</td><td>${fmt(r.sd_latih, 3)}</td><td><b>${fmt(r.x_std, 2)}</b></td></tr>`).join(""));
+  if (k === "jumlah") {
+    const urut = T.slice().sort((a, b) => Math.abs(b.kontribusi) - Math.abs(a.kontribusi)), sum = T.reduce((a, r) => a + r.kontribusi, 0);
+    return tabel(["x′", "bobot w", "w × x′"], urut.map((r) => `<tr><td class="l mono small">${r.fitur}</td><td>${fmt(r.x_std, 2)}</td><td>${fmt(r.bobot, 3)}</td><td style="color:var(${r.kontribusi > 0 ? "--tb" : "--normal"});white-space:nowrap">${r.kontribusi > 0 ? SYM.up("var(--tb)") : SYM.down("var(--normal)")} ${fmt(r.kontribusi, 3)}</td></tr>`).join("")) +
+      `<div class="math">s = b + Σ w·x′ = ${fmt(P.intercept, 3)} + (${fmt(sum, 3)}) = <b>${fmt(P.s, 3)}</b></div>`;
+  }
+  if (k === "sigmoid") {
+    const sg = [...Array(121).keys()].map((i) => 1 / (1 + Math.exp(-(-6 + i * .1)))), sv = Math.max(-6, Math.min(6, P.s)), warna = P.keputusan === "TB" ? "--tb" : "--normal";
+    return `<div class="math">p = 1 ÷ (1 + e^(−s)) = 1 ÷ (1 + ${fmt(Math.exp(-P.s), 4)}) = <b>${fmt(P.p, 4)}</b></div>` +
+      svgLines([{ d: sg, c: css("--accent") }], { h: 170, ymin: 0, ymax: 1, label: "sigmoid", vlines: [{ v: (sv + 6) * 10, c: css(warna), t: "s = " + fmt(P.s, 2) }], hlines: [{ v: P.threshold, c: css("--warn"), t: "batas " + fmt(P.threshold, 3) }], xt: [[0, "−6"], [60, "0"], [120, "6"]] }) +
+      `<p class="small muted">Sumbu datar = skor s, sumbu tegak = p.</p>`;
+  }
+  if (k === "putus") {
+    const benar = P.keputusan === s.kelas;
+    return `<div class="math">p = ${fmt(P.p, 4)} ${P.p >= P.threshold ? "≥" : "&lt;"} batas ${fmt(P.threshold, 4)} → <b>${P.keputusan}</b></div><p class="small">Label asli: ${s.kelas} <span class="pill ${benar ? "ok" : "bad"}">${benar ? "benar" : "salah"}</span></p>`;
+  }
+  if (k === "belajar") {
+    const pb = s.kelas === "TB" ? P.p : 1 - P.p;
+    return `<div class="math">label asli ${s.kelas}; peluang yang diberikan model untuk jawaban yang benar = ${fmt(pb, 4)}\nlog-loss = −ln(${fmt(pb, 4)}) = <b>${fmt(-Math.log(Math.max(pb, 1e-12)), 3)}</b></div>`;
+  }
+  return "";
+}
+function lrRingkas(s) {
+  const P = s.prediksi, S_ = D.materi.lr_sumber;
+  const ul = (a) => `<ul style="margin:0;padding-left:1.2em;display:grid;gap:6px">${a.map((t) => `<li>${t}</li>`).join("")}</ul>`;
+  let kelompok = "", html = "";
+  D.materi.lr.forEach((q, i) => {
+    if (q.kelompok !== kelompok) { kelompok = q.kelompok; html += `<h3 class="lr-grup">${kelompok}</h3>`; }
+    const nilai = q.rontgen === "s" || q.rontgen === "p" ? fmt(P[q.rontgen], 3) : q.angka;
+    const ket = q.rontgen === "putus" ? `${q.ket} · rontgen ini ${fmt(P.p, 3)} → <b style="color:var(${P.keputusan === "TB" ? "--tb" : "--normal"})">${P.keputusan}</b>` : q.ket;
+    const contoh = lrContoh(s, q.kunci);
+    html += `<div class="card lr-kartu" data-lr="${q.kunci}">
+      <div class="lr-atas"><div><h4>${i + 1} · ${q.judul}</h4><p>${q.kalimat}</p></div><div class="lr-angka"><b>${nilai}</b><span>${ket}</span></div></div>
+      <details><summary>Penjelasan lengkap</summary><div>
+        <h5>Rumus</h5><div class="math">${esc(q.rumus)}</div>
+        <h5>Arti simbol</h5><div class="scroll"><table>${q.simbol.map(([a, b]) => `<tr><td class="l mono"><b>${esc(a)}</b></td><td class="l small">${esc(b)}</td></tr>`).join("")}</table></div>
+        <h5>Contoh hitungan</h5>${ul(q.contoh)}
+        ${contoh ? `<h5>Pada rontgen ini (${esc(s.file)})</h5>${contoh}` : ""}
+        ${q.bobot ? `<h5>Ke-12 bobot model (hasil/4_model/bobot_model.csv)</h5><div class="scroll"><table><tr><th class="l">Fitur</th><th class="l">Yang diukur</th><th>Bobot</th></tr>${q.bobot.map((r) => `<tr><td class="l mono small">${r.fitur}</td><td class="l small">${esc(r.arti)}</td><td>${r.bobot}</td></tr>`).join("")}</table></div>` : ""}
+        <h5>Alasan dan keterbatasan</h5>${ul(q.alasan)}
+        <h5>Sumber</h5><ul class="small" style="margin:0;padding-left:1.2em;display:grid;gap:4px">${q.sumber.map((k) => `<li><a href="${S_[k][1]}" target="_blank" rel="noopener">${S_[k][0]}</a>: ${S_[k][2]}</li>`).join("")}</ul>
+      </div></details></div>`;
+  });
+  return `<div class="lr-daftar">${html}</div>`;
+}
 function renderWuli(el) {
-  const s = S(), P = s.prediksi, T = P.tabel, w = state.wuli;
+  const s = S();
   const bob = D.bobot.slice().sort((a, b) => b.bobot - a.bobot), bm = Math.max(...bob.map((r) => Math.abs(r.bobot)));
   const b3 = bob.map((r) => Math.abs(r.bobot)).sort((a, b) => b - a)[2];
-  el.innerHTML = head("Tahap 4 · Melatih Logistic Regression", "paru/tahap4_model.py · Wuli",
-    "Dari 12 fitur, model belajar satu skor 0–1 yang artinya peluang TB. Hanya data latih yang dipakai di tahap ini.") +
-  kunci([["+" + fmt(bob[0].bobot, 2), bob[0].fitur + ": paling mendorong ke TB", "tb"], [fmt(bob[bob.length - 1].bobot, 2), bob[bob.length - 1].fitur + ": paling mendorong ke Normal", "nr"], [fmt(M4.threshold, 3), "threshold: 90% TB latih tertangkap"], [int(M4.n_latih), `citra latih (${int(M4.n_tb)} TB)`]]) +
-  mudah([
-    "Setiap fitur diberi <b>bobot</b>. Bobot positif = makin besar fiturnya, makin condong ke TB. Negatif = makin condong ke Normal.",
-    "Semua fitur diubah dulu ke skala yang sama (standardisasi), supaya fitur bernilai ribuan tidak mengalahkan fitur bernilai kecil.",
-    "Jumlahkan bobot × fitur, lalu masukkan ke <b>sigmoid</b> yang mengubah angka berapa pun menjadi 0 sampai 1.",
-    "Model belajar dengan memperkecil kesalahan (log-loss). Karena TB lebih sedikit, setiap TB dihitung lebih berat (class_weight = balanced).",
-    "Batas keputusan (threshold) dipilih supaya 90% TB di data latih tertangkap. Lebih baik curiga lalu dicek dokter daripada TB terlewat."]) +
-  `<div class="card"><div class="row" style="justify-content:space-between"><h3>Prediksi rontgen ini, suku demi suku</h3><div class="steps">${["1 · Standardisasi", "2 · Kali bobot", "3 · Jumlahkan", "4 · Sigmoid", "5 · Keputusan"].map((t, i) => `<button type="button" data-w="${i + 1}" class="${w === i + 1 ? "on" : ""}">${t}</button>`).join("")}</div></div>
-    <div class="scroll"><table><tr><th class="l">Fitur</th><th>x</th>${w >= 1 ? "<th>rata2 latih</th><th>sd latih</th><th>x′ = (x − rata2)/sd</th>" : ""}${w >= 2 ? "<th>bobot w</th><th>w·x′</th>" : ""}</tr>
-    ${T.map((r) => `<tr><td class="l mono small">${r.fitur}</td><td>${fmt(r.x, 3)}</td>${w >= 1 ? `<td>${fmt(r.rata2_latih, 3)}</td><td>${fmt(r.sd_latih, 3)}</td><td><b>${fmt(r.x_std, 3)}</b></td>` : ""}${w >= 2 ? `<td>${fmt(r.bobot, 3)}</td><td style="color:${r.kontribusi > 0 ? "var(--tb)" : "var(--normal)"};white-space:nowrap">${r.kontribusi > 0 ? SYM.up("var(--tb)") : SYM.down("var(--normal)")} <b>${r.kontribusi > 0 ? "+" : ""}${fmt(r.kontribusi, 3)}</b></td>` : ""}</tr>`).join("")}</table></div>
-    <div class="math" id="wMath"></div>
-    <div class="grid2"><div id="sig"></div><div id="wDec"></div></div></div>
-  <div class="grid2"><div class="card"><h3>Bobot model (dari ${int(M4.n_latih)} citra latih)</h3>
+  el.innerHTML = head("Tahap 4 · Keputusan: TB atau Normal", "paru/tahap4_model.py · Wuli",
+    "12 angka dari rontgen diubah menjadi satu jawaban. Metodenya bernama logistic regression. Tiap kartu bisa dibuka untuk penjelasan lengkap.") +
+  lrRingkas(s) +
+  `<details class="card" id="wLebih"><summary>Materi tambahan: grafik bobot, kalkulator, dasar rumus, simulasi, kamus simbol, video</summary><div id="wLebihIsi">
+  <div class="card"><h3>Bobot model (dari ${int(M4.n_latih)} citra latih)</h3>
     <div>${bob.map((r) => { const pos = r.bobot >= 0, top = Math.abs(r.bobot) >= b3; return `<div class="wbar${top ? " top" : ""}"><span class="lab">${top ? SYM.star() + " " : ""}${r.fitur}</span><div class="track"><div class="fill ${pos ? "pos" : "neg"}" style="width:${Math.abs(r.bobot) / bm * 50}%"></div><div class="zero"></div></div><span class="val ${pos ? "pos" : "neg"}">${pos ? SYM.up("var(--tb)") : SYM.down("var(--normal)")} ${fmt(r.bobot, 2)}</span></div>`; }).join("")}</div>
     ${leg([["up", "var(--tb)", "menaikkan peluang TB"], ["down", "var(--normal)", "menurunkan (condong Normal)"], ["star", "", "3 bobot terbesar"], ["ln", "var(--muted)", "garis tengah = 0"]])}
     <p class="small muted">Semua fitur sudah distandardisasi, jadi panjang batang bisa langsung dibandingkan. Intercept b = <span class="hl">${fmt(M4.intercept, 3)}</span>.</p></div>
-   <div class="card"><h3>Pengaturan latihan</h3><dl class="kv">
-    <dt>Data latih</dt><dd>${int(M4.n_latih)} citra (${int(M4.n_tb)} TB, ${int(M4.n_normal)} Normal); segmentasi gagal tidak dipakai</dd>
-    <dt>Model</dt><dd><code>LogisticRegression(C=${M4.C}, class_weight="balanced")</code></dd>
-    <dt>Bobot kelas</dt><dd>TB × ${fmt(M4.n_latih / (2 * M4.n_tb), 2)}, Normal × ${fmt(M4.n_latih / (2 * M4.n_normal), 2)}  (n / (2 × n_kelas))</dd>
-    <dt>Fungsi kesalahan</dt><dd>log-loss = −[y·log p + (1−y)·log(1−p)] + penalti L2 (ukuran bobot) dengan C = 1</dd>
-    <dt>Iterasi solver</dt><dd>${M4.iterasi} (lbfgs, berhenti saat kesalahan tidak turun lagi)</dd>
-    <dt>log-loss latih</dt><dd>${fmt(M4.log_loss_latih, 3)}</dd>
-    <dt>Threshold</dt><dd>${fmt(M4.threshold, 3)} → sens latih ${pct(M4.sens_latih)}, spes latih ${pct(M4.spes_latih)}</dd></dl>
-    <div class="math">cara memilih threshold: urutkan skor ${int(M4.n_tb)} TB latih dari kecil ke besar,
-boleh terlewat k = floor(10% × ${int(M4.n_tb)}) = ${Math.floor(.1 * M4.n_tb)} TB → threshold = skor TB ke-${Math.floor(.1 * M4.n_tb) + 1}</div>
-    <details><summary>Kenapa bukan deep learning (CNN)?</summary><div class="small"><p>CNN bisa mencapai AUC lebih tinggi pada dataset ini, tetapi butuh GPU, ribuan parameter yang sulit dijelaskan, dan pada dataset ini ia mudah "menyontek" asal rumah sakit (DeGrave dkk., Nature Machine Intelligence 2021). Logistic regression dengan 12 fitur bisa dihitung dengan tangan, seperti tabel di atas, dan setiap bobotnya punya arti.</p></div></details></div></div>
   <div class="card"><h3>Kalkulator logistic: geser fitur, hitung y</h3>
-    <p class="small"><b>y</b> = label asli dari dataset (1 = TB, 0 = Normal). <b>p</b> = peluang TB dari model. <b>ŷ</b> (y topi) = jawaban model: 1 bila p ≥ threshold. Geser x′ (fitur yang sudah distandardisasi; 0 = rata-rata data latih) dan lihat s, p, ŷ, dan kesalahannya berubah.</p><div id="lcBox"></div></div>
-  <div class="card"><h3>Apa yang dilakukan logistic regression saat latihan</h3>
-    <ol class="small" style="margin:0;padding-left:1.2em;display:grid;gap:6px">
-      <li><b>Standardisasi</b>: hitung rata-rata dan sd tiap fitur dari ${int(M4.n_latih)} foto latih; x′ = (x − rata2) / sd.</li>
-      <li><b>Mulai</b> dengan semua bobot w = 0 dan b = 0 → s = 0 → p = 0,5 untuk semua foto (model belum tahu apa-apa).</li>
-      <li><b>Prediksi</b> p untuk setiap foto latih: p = 1 / (1 + e^(−(b + Σ w·x′))).</li>
-      <li><b>Ukur kesalahan</b>: L = Σ bobot_kelas · log-loss + ‖w‖² / (2C). Bobot kelas TB × ${fmt(M4.n_latih / (2 * M4.n_tb), 2)}, Normal × ${fmt(M4.n_latih / (2 * M4.n_normal), 2)}; C = ${M4.C} menahan bobot supaya tidak terlalu besar.</li>
-      <li><b>Gradien</b>: ∂L/∂wⱼ = Σ bobot_kelas · (p − y) · x′ⱼ + wⱼ / C. Foto TB (y = 1) yang p-nya masih kecil membuat (p − y) negatif, sehingga bobot fitur yang tinggi pada foto itu dinaikkan.</li>
-      <li><b>Perbarui</b> w dan b ke arah yang menurunkan L (solver lbfgs), lalu ulangi langkah 3–6. Berhenti setelah ${M4.iterasi} iterasi karena L tidak turun lagi (log-loss latih ${fmt(M4.log_loss_latih, 3)}).</li>
-      <li><b>Pilih threshold</b> di data latih supaya ≥ ${pct(D.config.TARGET_SENSITIVITY, 0)} TB tertangkap → ${fmt(M4.threshold, 3)}.</li></ol>
-    <div class="math">log-loss satu foto = −[y·ln p + (1−y)·ln(1−p)]
-contoh: y = 1, p = 0,9 → −ln 0,9 = <b>0,105</b>  (benar dan yakin: kesalahan kecil)
-        y = 1, p = 0,1 → −ln 0,1 = <b>2,303</b>  (salah dan yakin: kesalahan besar)</div></div>`;
-  el.querySelectorAll("[data-w]").forEach((b) => b.onclick = () => { state.wuli = +b.dataset.w; RENDER.wuli(el); });
+    <p class="small"><b>y</b> = label asli dari dataset (1 = TB, 0 = Normal). <b>p</b> = peluang TB dari model. <b>ŷ</b> (y topi) = jawaban model: 1 bila p ≥ threshold. Geser x′ (fitur yang sudah distandardisasi; 0 = rata-rata data latih) dan lihat s, p, ŷ, dan kesalahannya berubah.</p><div id="lcBox"></div></div></div></details>`;
   wuliKalkulator(s);
-  const sum = T.reduce((a, r) => a + r.kontribusi, 0);
-  const lines = [];
-  if (w >= 1) lines.push(`x′ = (x − rata2_latih) / sd_latih   ← rata2 dan sd HANYA dari data latih`);
-  if (w >= 2) lines.push(`kontribusi = w × x′   (▲ mendorong ke TB, ▼ ke Normal)`);
-  if (w >= 3) lines.push(`s = b + Σ w·x′ = ${fmt(P.intercept, 3)} + (${fmt(sum, 3)}) = <b>${fmt(P.s, 3)}</b>`);
-  if (w >= 4) lines.push(`p = 1 / (1 + e^(−s)) = 1 / (1 + e^(${fmt(-P.s, 3)})) = 1 / (1 + ${fmt(Math.exp(-P.s), 4)}) = <b>${fmt(P.p, 4)}</b>   (scikit-learn: ${fmt(P.p_sklearn, 4)})`);
-  if (w >= 5) lines.push(`p ${P.p >= P.threshold ? "≥" : "<"} threshold ${fmt(P.threshold, 3)} → <b>${P.keputusan}</b>   (label asli: ${s.kelas})`);
-  $("#wMath").innerHTML = lines.join("\n") || "Klik langkah 1.";
-  if (w >= 4) {
-    const xs = [...Array(121).keys()].map((i) => -6 + i * .1), sg = xs.map((v) => 1 / (1 + Math.exp(-v)));
-    const sv = Math.max(-6, Math.min(6, P.s));
-    $("#sig").innerHTML = svgLines([{ d: sg, c: css("--accent") }], { h: 170, ymin: 0, ymax: 1, label: "sigmoid", vlines: [{ v: (sv + 6) * 10, c: css(P.keputusan === "TB" ? "--tb" : "--normal"), t: "s = " + fmt(P.s, 2) }], hlines: [{ v: P.threshold, c: css("--warn"), t: "threshold " + fmt(P.threshold, 2) }], xt: [[0, "−6"], [60, "0"], [120, "6"]] }) + leg([["ln", "var(--accent)", "sigmoid p = 1 / (1 + e^(−s))"], ["ln", css(P.keputusan === "TB" ? "--tb" : "--normal"), "s rontgen ini"], ["ds", "var(--warn)", "threshold"]]) + `<p class="small muted">Sumbu datar = s, sumbu tegak = p.</p>`;
-  }
-  if (w >= 5) $("#wDec").innerHTML = `<div class="card" style="text-align:center"><div class="small muted">keputusan</div><div class="big" style="color:var(${P.keputusan === "TB" ? "--tb" : "--normal"})">${P.keputusan}</div><div class="small">peluang TB ${pct(P.p)} · label asli ${s.kelas} <span class="pill ${P.keputusan === (s.kelas === "TB" ? "TB" : "Normal") ? "ok" : "bad"}">${P.keputusan === (s.kelas === "TB" ? "TB" : "Normal") ? "benar" : "salah"}</span></div></div>`;
 }
 
 /* ======================= BRYAN ======================= */
@@ -1666,12 +1677,11 @@ const PIPE = [
     rumus: () => "isi lubang: daerah 0 yang tidak tersambung ke tepi citra → diubah menjadi 1\nQC: jumlah paru = 2 dan luas total dalam rentang",
     hitung: (s, x, y) => { const m = s.MK[y * N + x]; return `penanda piksel (x=${x}, y=${y}): ${flagTxt(m)}\ninput = ${(m & 32) ? 1 : 0} → output = <b>${(m & 192) ? 1 : 0}</b> ${(m & 64) ? "(paru kanan)" : (m & 128) ? "(paru kiri)" : "(bukan paru)"}`; } },
   { t: "12 fitur", who: "Arya", tab: "arya", custom: "fitur" },
-  ...D.materi.lr.map((q) => ({ t: q.judul, no: "11" + q.kode, who: "Wuli", tab: "wuli", custom: "lr", q })),
+  { t: "Keputusan TB / Normal", who: "Wuli", tab: "wuli", custom: "lr" },
 ];
-const N_TAHAP = PIPE.filter((st) => !st.no).length + 1;   // sub-langkah 11a... dihitung satu tahap
+const N_TAHAP = PIPE.length;
 function pipeThumb(cv, s, st) {
   if (st.custom === "fitur") { paint(cv, s.RS, N, N, (i) => (s.MK[i] & 192) ? null : [0, 0, 0, .65]); return; }
-  if (st.custom === "lr" && st.q.kode !== "m") { cv.width = 64; cv.height = 64; const c = cv.getContext("2d"); c.fillStyle = "#3b3f72"; c.fillRect(0, 0, 64, 64); c.fillStyle = "#fff"; c.font = "bold 22px sans-serif"; c.textAlign = "center"; c.fillText(st.no, 32, 40); return; }
   if (st.custom === "lr") { cv.width = 64; cv.height = 64; const c = cv.getContext("2d"); c.fillStyle = s.prediksi.keputusan === "TB" ? "#e3407c" : "#2f6bf0"; c.fillRect(0, 0, 64, 64); c.fillStyle = "#fff"; c.font = "bold 18px sans-serif"; c.textAlign = "center"; c.fillText(s.prediksi.keputusan, 32, 30); c.font = "12px sans-serif"; c.fillText(pct(s.prediksi.p, 0), 32, 48); return; }
   const O = st.out(s); paint(cv, O.bin ? O.a.map((v) => v * 255) : O.a, O.w, O.w, st.col ? st.col(s) : null);
 }
@@ -1685,7 +1695,7 @@ function renderPipa(el) {
   const sp = {}; D0.split.forEach((r) => sp[r.bagian + r.kelas] = r.n);
   el.innerHTML = head("Pipeline: satu gambar tahap demi tahap, lalu semua gambar", "run_pipeline.py · paru/satu_citra.py · semua anggota",
     "Bagian A mengikuti satu rontgen dari file sampai keputusan; setiap tahap menunjukkan input, output, nilai pikselnya, rumus, dan hitungannya. Bagian B menunjukkan apa yang terjadi saat semua gambar diproses. Bagian C pembanding dengan deep learning.") +
-  kunci([[`${N_TAHAP} tahap`, `urutan selalu sama; tahap ${N_TAHAP} dipecah menjadi sub-langkah a, b, c, …`], [int(D0.n_dipakai), "gambar diproses dengan langkah yang sama"], ["0–255 → 0/1", "Otsu mengubah citra abu-abu menjadi masker biner", "tb"], [fmt(E.auc, 3), "AUC akhir di data uji", "ok"]]) +
+  kunci([[`${N_TAHAP} tahap`, "urutan selalu sama untuk setiap gambar"], [int(D0.n_dipakai), "gambar diproses dengan langkah yang sama"], ["0–255 → 0/1", "Otsu mengubah citra abu-abu menjadi masker biner", "tb"], [fmt(E.auc, 3), "AUC akhir di data uji", "ok"]]) +
   mudah([
     "<b>Pipeline</b> = urutan langkah yang selalu sama untuk setiap gambar. Output satu langkah menjadi input langkah berikutnya.",
     "<b>Pra-proses</b> (Afif) menyeragamkan gambar: abu-abu, ukuran 256×256, kontras dinaikkan, noise dihaluskan.",
@@ -1695,16 +1705,16 @@ function renderPipa(el) {
   `<div class="card"><h3>A · Satu gambar: klik tahap</h3><p class="small muted">Rontgen: <span class="mono">${esc(s.file)}</span> (${esc(s.kelas)}, ${esc(s.sumber)}). Ganti contoh dengan tombol TB/Normal di atas.</p><div class="pipe" id="pipeBar"></div><div id="pipeBody" style="display:grid;gap:14px"></div></div>
   <div class="card"><h3>B · Semua gambar: apa yang terjadi saat pipeline dijalankan</h3><div id="batch"></div></div>
   <div class="card"><h3>C · Pembanding: tahapan deep learning (CNN), tidak dipakai di sini</h3><div id="dl"></div></div>`;
-  $("#pipeBar").innerHTML = PIPE.map((st, i) => `<button type="button" data-pi="${i}" class="${state.pipa === i ? "on" : ""}"><canvas></canvas><span>${st.no || i + 1} · ${st.t}</span><span class="pw">${st.who}</span></button>`).join("");
+  $("#pipeBar").innerHTML = PIPE.map((st, i) => `<button type="button" data-pi="${i}" class="${state.pipa === i ? "on" : ""}"><canvas></canvas><span>${i + 1} · ${st.t}</span><span class="pw">${st.who}</span></button>`).join("");
   $("#pipeBar").querySelectorAll("button").forEach((b, i) => { pipeThumb(b.querySelector("canvas"), s, PIPE[i]); b.onclick = () => { state.pipa = i; $("#pipeBar").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); pipeStage(s); }; });
   pipeStage(s); batchHTML(); dlHTML(s);
 }
 function pipeStage(s) {
   const st = PIPE[state.pipa], body = $("#pipeBody"), i = state.pipa;
-  const top = `<div class="row" style="justify-content:space-between"><h3>Tahap ${st.no || i + 1} dari ${N_TAHAP} · ${st.t}</h3><div class="row">${i > 0 ? `<button type="button" id="pPrev">← sebelumnya</button>` : ""}${i < PIPE.length - 1 ? `<button type="button" id="pNext">berikutnya →</button>` : ""}<button type="button" data-go="${st.tab}">penjelasan lengkap di tab ${st.who}</button></div></div>`;
+  const top = `<div class="row" style="justify-content:space-between"><h3>Tahap ${i + 1} dari ${N_TAHAP} · ${st.t}</h3><div class="row">${i > 0 ? `<button type="button" id="pPrev">← sebelumnya</button>` : ""}${i < PIPE.length - 1 ? `<button type="button" id="pNext">berikutnya →</button>` : ""}<button type="button" data-go="${st.tab}">penjelasan lengkap di tab ${st.who}</button></div></div>`;
   const nav = () => { if ($("#pPrev")) $("#pPrev").onclick = () => $(`#pipeBar [data-pi="${i - 1}"]`).click(); if ($("#pNext")) $("#pNext").onclick = () => $(`#pipeBar [data-pi="${i + 1}"]`).click(); body.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => goTab(b.dataset.go)); };
   if (st.custom === "fitur") { pipeFitur(s, body, top); nav(); return; }
-  if (st.custom === "lr") { pipeLR(s, body, top, st.q); nav(); return; }
+  if (st.custom === "lr") { body.innerHTML = top + lrRingkas(s); nav(); return; }
   const A = st.inp(s), O = st.out(s);
   body.innerHTML = top + `<p>${st.apa(s)}</p>
     <div class="grid2">${film("pIn", "INPUT · " + A.lab, "", A.bin ? leg([["box", "#ebebeb", "1"], ["box", "#111", "0"]]) : "")}${film("pOut", "OUTPUT · " + O.lab, "", st.leg ? leg(st.leg) : "")}</div>
@@ -1773,46 +1783,6 @@ luas = piksel paru / piksel kotak     asim = |kanan − kiri|</div></div>
   };
   clickable($("#pIn"), N, draw); clickable($("#pOut"), N, draw); draw();
 }
-function pipeSkor(s, body, top) {
-  const P = s.prediksi, T = P.tabel.slice().sort((a, b) => Math.abs(b.kontribusi) - Math.abs(a.kontribusi)), sum = P.tabel.reduce((a, r) => a + r.kontribusi, 0);
-  body.innerHTML = top + `<p>12 angka distandardisasi memakai rata-rata dan sd <b>data latih</b>, dikali bobot, dijumlahkan, lalu dimasukkan ke sigmoid menjadi peluang TB 0–1. Bila peluang ≥ threshold, jawabannya TB.</p>
-    <div class="grid2"><div class="card"><h3>Hitungan</h3><div class="math">x′ = (x − rata2_latih) / sd_latih
-s = b + Σ w·x′ = ${fmt(P.intercept, 3)} + (${fmt(sum, 3)}) = <b>${fmt(P.s, 3)}</b>
-p = 1 / (1 + e^(−s)) = <b>${fmt(P.p, 4)}</b>
-p ${P.p >= P.threshold ? "≥" : "&lt;"} threshold ${fmt(P.threshold, 3)} → ŷ = <b>${P.keputusan === "TB" ? 1 : 0} (${P.keputusan})</b>    label asli y = ${s.kelas === "TB" ? 1 : 0} (${s.kelas})</div>
-      <div class="scroll"><table><tr><th class="l">Fitur (urut pengaruh)</th><th>x′</th><th>w</th><th>w·x′</th></tr>${T.map((r) => `<tr><td class="l mono small">${r.fitur}</td><td>${fmt(r.x_std, 2)}</td><td>${fmt(r.bobot, 2)}</td><td style="color:var(${r.kontribusi > 0 ? "--tb" : "--normal"});white-space:nowrap">${r.kontribusi > 0 ? SYM.up("var(--tb)") : SYM.down("var(--normal)")} ${fmt(r.kontribusi, 3)}</td></tr>`).join("")}</table></div></div>
-      <div class="card" style="text-align:center;align-content:center"><div class="small muted">keputusan</div><div class="big" style="color:var(${P.keputusan === "TB" ? "--tb" : "--normal"})">${P.keputusan}</div><div>peluang TB <span class="hl">${pct(P.p)}</span></div><div class="small">label asli ${s.kelas} <span class="pill ${P.keputusan === s.kelas ? "ok" : "bad"}">${P.keputusan === s.kelas ? "benar" : "salah"}</span></div>
-      <div class="row" style="justify-content:center"><button type="button" class="on" data-go="wuli">Coba kalkulator logistic di tab Wuli</button></div></div></div>`;
-}
-// Tahap 11 dipecah per sub-langkah (teks: materi.lr_langkah, sama dengan aplikasi)
-function pipeLR(s, body, top, q) {
-  const P = s.prediksi, T = P.tabel, S_ = D.materi.lr_sumber;
-  const urut = T.slice().sort((a, b) => Math.abs(b.kontribusi) - Math.abs(a.kontribusi));
-  const plus = T.filter((r) => r.kontribusi > 0).reduce((a, r) => a + r.kontribusi, 0), minus = T.filter((r) => r.kontribusi <= 0).reduce((a, r) => a + r.kontribusi, 0);
-  const warna = (v) => `color:var(${v > 0 ? "--tb" : "--normal"});white-space:nowrap`;
-  const tabel = (kepala, baris) => `<div class="scroll"><table><tr><th class="l">Fitur</th>${kepala.map((k) => `<th>${k}</th>`).join("")}</tr>${baris}</table></div>`;
-  const pBenar = s.kelas === "TB" ? P.p : 1 - P.p;
-  const contoh = {
-    a: () => tabel(["x", "rata-rata latih", "sd latih", "x′"], T.map((r) => `<tr><td class="l mono small">${r.fitur}</td><td>${fmt(r.x, 3)}</td><td>${fmt(r.rata2_latih, 3)}</td><td>${fmt(r.sd_latih, 3)}</td><td><b>${fmt(r.x_std, 2)}</b></td></tr>`).join("")),
-    b: () => tabel(["x′", "bobot w", "w × x′"], urut.map((r) => `<tr><td class="l mono small">${r.fitur}</td><td>${fmt(r.x_std, 2)}</td><td>${fmt(r.bobot, 3)}</td><td style="${warna(r.kontribusi)}">${r.kontribusi > 0 ? SYM.up("var(--tb)") : SYM.down("var(--normal)")} ${fmt(r.kontribusi, 3)}</td></tr>`).join("")),
-    c: () => `<div class="math">sumbangan positif (ke arah TB)     = ${fmt(plus, 3)}
-sumbangan negatif (ke arah Normal) = ${fmt(minus, 3)}
-intercept b                        = ${fmt(P.intercept, 3)}
-s = ${fmt(P.intercept, 3)} + ${fmt(plus, 3)} + (${fmt(minus, 3)}) = <b>${fmt(P.s, 3)}</b></div>`,
-    d: () => `<div class="math">s = ${fmt(P.s, 3)}
-p = 1 / (1 + e^(−s)) = <b>${fmt(P.p, 4)}</b></div>`,
-    e: () => `<div class="math">p = ${fmt(P.p, 4)},  threshold = ${fmt(P.threshold, 4)}
-p ${P.p >= P.threshold ? "≥" : "&lt;"} threshold → <b>${P.keputusan}</b></div>`,
-    g: () => `<div class="math">label asli ${s.kelas}; peluang model akhir untuk jawaban yang benar = ${fmt(pBenar, 4)}
-log-loss = −ln(${fmt(pBenar, 4)}) = <b>${fmt(-Math.log(Math.max(pBenar, 1e-12)), 3)}</b></div>`,
-  };
-  const isi = `<div class="card"><h3>Analogi</h3><p>${q.analogi}</p></div>
-    <div class="card"><h3>11${q.kode} · ${q.judul}</h3><ul style="margin:0;padding-left:1.2em;display:grid;gap:6px">${q.isi.map((t) => `<li>${t}</li>`).join("")}</ul></div>
-    ${contoh[q.kode] ? `<div class="card"><h3>Pada rontgen ini (${esc(s.file)})</h3>${contoh[q.kode]()}</div>` : ""}`;
-  const sumber = `<div class="card"><h3>Sumber</h3><ul class="small" style="margin:0;padding-left:1.2em;display:grid;gap:4px">${q.sumber.map((k) => `<li><a href="${S_[k][1]}" target="_blank" rel="noopener">${S_[k][0]}</a>: ${S_[k][2]}</li>`).join("")}</ul></div>`;
-  if (q.kode === "m") { pipeSkor(s, body, top + isi); body.insertAdjacentHTML("beforeend", sumber); }
-  else body.innerHTML = top + isi + sumber;
-}
 function batchHTML() {
   const q = Object.fromEntries(R.tahap2.filter((r) => r.sumber === "SEMUA").map((r) => [r.kelas, r]));
   const sp = {}; D0.split.forEach((r) => sp[r.bagian + r.kelas] = r.n);
@@ -1877,7 +1847,7 @@ log-loss = −[y·ln p + (1−y)·ln(1−p)] = <b>${fmt(ll, 3)}</b>  (makin keci
 
 /* ---------------- render ---------------- */
 const RENDER0 = { pipa: renderPipa, mia: renderMia, afif: renderAfif, ridlo: renderRidlo, arya: renderArya, wuli: renderWuli, bryan: renderBryan, ujian: renderUjian, dok: renderDok };
-const RENDER = Object.fromEntries(Object.entries(RENDER0).map(([k, f]) => [k, (el) => { f(el); pasangDasar(el, k); pasangTahap(el, k); renderTex(el); }]));
+const RENDER = Object.fromEntries(Object.entries(RENDER0).map(([k, f]) => [k, (el) => { f(el); pasangDasar(el, k); pasangTahap(el, k); if (k === "wuli") el.querySelector("#wLebihIsi").append(...el.querySelectorAll(".card.dasar, .tahapblok")); renderTex(el); }]));
 function render() {
   renderHeader(); renderTabs();
   const m = $("#main"); m.innerHTML = '<section class="tab" id="tabEl"></section><div id="kodeSlot"></div>';

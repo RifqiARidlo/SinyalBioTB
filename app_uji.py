@@ -874,65 +874,97 @@ def tahap_fitur12() -> None:
         st.caption("Kotak = kuartil 25–75%, garis = persentil 5–95%, garis putih = median.")
 
 
-# ---------------------------------------------------------------- 14a... · logistic regression per sub-langkah (Wuli)
+# ---------------------------------------------------------------- 14 · keputusan logistic regression, ringkas (Wuli)
 def langkah_lr() -> list[dict]:
     """Teks bersama dengan demo HTML (materi.lr_langkah); angkanya dari ringkasan.json dan bobot_model.csv."""
     bobot = pd.read_csv(HASIL / "4_model" / "bobot_model.csv").to_dict("records")
     return materi.lr_langkah(M4, bobot, E)
 
 
-def tahap_lr(q: dict) -> None:
-    st.subheader(f"Tahap 14{q['kode']} · {q['judul']} (Wuli)")
-    st.info(f"**Analogi.** {q['analogi']}")
-    st.markdown("<ul>" + "".join(f"<li>{t}</li>" for t in q["isi"]) + "</ul>", unsafe_allow_html=True)
-    k = q["kode"]
-    if k in "abcdegm":
-        st.markdown("**Pada rontgen ini**")
-        if P is None:
-            st.warning("Tidak ada keputusan: segmentasi gagal.")
+def angka_lr(q: dict) -> tuple[str, str]:
+    """Angka kunci satu kartu; sebagian bergantung pada rontgen yang dibuka."""
+    if q["rontgen"] in ("s", "p"):
+        return ("–" if P is None else f(P[q["rontgen"]])), q["ket"]
+    if q["rontgen"] == "putus" and P is not None:
+        return q["angka"], f"{q['ket']} · rontgen ini {f(P['p'])} → <b>{P['keputusan']}</b>"
+    return q["angka"], q["ket"]
+
+
+def contoh_lr(k: str) -> None:
+    """Hitungan rontgen yang sedang dibuka untuk satu kartu."""
+    if k == "batas":
+        return
+    st.markdown("**Pada rontgen ini**")
+    if P is None:
+        st.warning("Tidak ada keputusan: segmentasi gagal.")
+        return
+    tanda = "≥" if P["p"] >= THR else "<"
+    if k == "skala":
+        st.table(pd.DataFrame([{"fitur": t["fitur"], "x": f(t["x"]), "rata-rata": f(t["rata2_latih"]), "sd": f(t["sd_latih"]),
+                                "x′": f(t["x_std"], 2)} for t in P["tabel"]]).set_index("fitur"))
+    elif k == "jumlah":
+        urut = sorted(P["tabel"], key=lambda t: -abs(t["kontribusi"]))
+        st.table(pd.DataFrame([{"fitur": t["fitur"], "x′": f(t["x_std"], 2), "bobot w": f(t["bobot"]), "w × x′": f(t["kontribusi"]),
+                                "arah": "▲ ke TB" if t["kontribusi"] > 0 else "▼ ke Normal"} for t in urut]).set_index("fitur"))
+        st.code(f"s = b + Σ w·x′ = {f(P['intercept'])} + ({f(sum(t['kontribusi'] for t in urut))}) = {f(P['s'])}", language=None)
+    elif k == "sigmoid":
+        st.code(f"p = 1 ÷ (1 + e^(−s)) = 1 ÷ (1 + {f(float(np.exp(-P['s'])), 4)}) = {f(P['p'], 4)}", language=None)
+        fig, ax = gambar(5.5, 2.6)
+        ss = np.linspace(-6, 6, 200)
+        ax.plot(ss, 1 / (1 + np.exp(-ss)), color="#7d8fff", lw=2, label="sigmoid")
+        ax.axhline(THR, color=WARN, ls="--", lw=1.2, label="batas")
+        ax.axvline(np.clip(P["s"], -6, 6), color=PINK if P["keputusan"] == "TB" else NBLUE, lw=1.8, label="s rontgen ini")
+        ax.set_xlabel("s")
+        ax.set_ylabel("p")
+        ax.legend(facecolor=BG, labelcolor=FG, fontsize=8, edgecolor=GRID)
+        tampil(fig)
+    elif k == "putus":
+        st.code(f"p = {f(P['p'], 4)} {tanda} batas {f(THR, 4)} → {P['keputusan']}" + (f"     (label asli: {lab})" if lab else ""), language=None)
+    elif k == "belajar":
+        if lab is None:
+            st.caption("Label asli rontgen ini tidak diketahui, jadi log-lossnya tidak bisa dihitung.")
         else:
-            T = pd.DataFrame(P["tabel"])
-            T = T.reindex(T["kontribusi"].abs().sort_values(ascending=False).index)
-            plus = float(T.loc[T["kontribusi"] > 0, "kontribusi"].sum())
-            minus = float(T.loc[T["kontribusi"] <= 0, "kontribusi"].sum())
-            tanda = "≥" if P["p"] >= THR else "<"
-            if k == "a":
-                st.table(pd.DataFrame([{"fitur": t["fitur"], "x": f(t["x"]), "rata-rata latih": f(t["rata2_latih"]),
-                                        "sd latih": f(t["sd_latih"]), "x′": f(t["x_std"], 2)} for t in P["tabel"]]).set_index("fitur"))
-            elif k == "b":
-                st.table(pd.DataFrame([{"fitur": t.fitur, "x′": f(t.x_std, 2), "bobot w": f(t.bobot), "w × x′": f(t.kontribusi),
-                                        "arah": "ke TB" if t.kontribusi > 0 else "ke Normal"} for t in T.itertuples()]).set_index("fitur"))
-            elif k == "c":
-                st.code(f"sumbangan positif (ke arah TB)     = {f(plus)}\nsumbangan negatif (ke arah Normal) = {f(minus)}\n"
-                        f"intercept b                        = {f(P['intercept'])}\n"
-                        f"s = {f(P['intercept'])} + {f(plus)} + ({f(minus)}) = {f(P['s'])}", language=None)
-            elif k == "d":
-                st.code(f"s = {f(P['s'])}\np = 1 / (1 + e^(−s)) = {f(P['p'], 4)}", language=None)
-            elif k == "e":
-                st.code(f"p = {f(P['p'], 4)},  threshold = {f(THR, 4)}\np {tanda} threshold → {P['keputusan']}", language=None)
-            elif k == "g":
-                if lab is None:
-                    st.caption("Label asli rontgen ini tidak diketahui, jadi dendanya tidak bisa dihitung.")
-                else:
-                    pb = P["p"] if lab == "TB" else 1 - P["p"]
-                    st.code(f"label asli {lab}; peluang model akhir untuk jawaban yang benar = {f(pb, 4)}\n"
-                            f"log-loss = −ln({f(pb, 4)}) = {f(float(-np.log(max(pb, 1e-12))))}", language=None)
-            else:
-                st.code(f"x′ = (x − rata2_latih) / sd_latih\ns = b + Σ w·x′ = {f(P['intercept'])} + ({f(plus + minus)}) = {f(P['s'])}\n"
-                        f"p = 1 / (1 + e^(−s)) = {f(P['p'], 4)}\np {tanda} threshold {f(THR)} → ŷ = {1 if P['keputusan'] == 'TB' else 0} ({P['keputusan']})",
-                        language=None)
-                st.caption("Rincian, kalkulator, dan grafik sigmoid ada di tab 4.")
-    st.markdown("**Sumber**")
-    st.markdown("\n".join(f"- [{j}]({u}): {c}" for j, u, c in (materi.LR_SUMBER[x] for x in q["sumber"])))
+            pb = P["p"] if lab == "TB" else 1 - P["p"]
+            st.code(f"label asli {lab}; peluang yang diberikan model untuk jawaban yang benar = {f(pb, 4)}\n"
+                    f"log-loss = −ln({f(pb, 4)}) = {f(float(-np.log(max(pb, 1e-12))))}", language=None)
+
+
+def lr_ringkas() -> None:
+    """Kartu ringkas Tahap 4: judul, satu kalimat, satu angka; rinciannya di 'Penjelasan lengkap'. Isi sama dengan demo."""
+    kelompok = None
+    for i, q in enumerate(langkah_lr(), 1):
+        if q["kelompok"] != kelompok:
+            kelompok = q["kelompok"]
+            st.markdown(f"#### {kelompok}")
+        with st.container(border=True):
+            kiri, kanan = st.columns([3, 1.3])
+            kiri.markdown(f"**{i} · {q['judul']}**  \n{q['kalimat']}")
+            nilai, ket = angka_lr(q)
+            kanan.markdown(f"<div style='text-align:right'><div style='font-size:1.7rem;font-weight:800;line-height:1.2'>{nilai}</div>"
+                           f"<div style='font-size:.78rem;opacity:.75'>{ket}</div></div>", unsafe_allow_html=True)
+            with st.expander("Penjelasan lengkap"):
+                st.markdown("**Rumus**")
+                st.code(q["rumus"], language=None)
+                st.markdown("**Arti simbol**")
+                st.table(pd.DataFrame(q["simbol"], columns=["simbol", "artinya"]).set_index("simbol"))
+                st.markdown("**Contoh hitungan**")
+                st.markdown("<ul>" + "".join(f"<li>{t}</li>" for t in q["contoh"]) + "</ul>", unsafe_allow_html=True)
+                contoh_lr(q["kunci"])
+                if q["bobot"]:
+                    st.markdown("**Ke-12 bobot model** (hasil/4_model/bobot_model.csv)")
+                    st.dataframe(pd.DataFrame(q["bobot"]), hide_index=True, width="stretch")
+                st.markdown("**Alasan dan keterbatasan**")
+                st.markdown("<ul>" + "".join(f"<li>{t}</li>" for t in q["alasan"]) + "</ul>", unsafe_allow_html=True)
+                st.markdown("**Sumber**")
+                st.markdown("\n".join(f"- [{jd}]({u}): {c}" for jd, u, c in (materi.LR_SUMBER[x] for x in q["sumber"])))
 
 
 with tabs[0]:
     belajar.dasar_kotak([0])   # dasar & rumus baku paling atas (isi sama dengan demo HTML)
     TAHAP_ARYA = [("10 · z-score", tahap_z), ("11 · GLCM", tahap_glcm), ("12 · Kekasaran lokal", tahap_kasar), ("13 · 12 fitur", tahap_fitur12)]
     nama_t = [f"{i + 1} · {t['t']}" for i, t in enumerate(TAHAP)] + [n_ for n_, _ in TAHAP_ARYA]
-    LR_SUB = {f"14{q['kode']} · {q['judul']}": q for q in langkah_lr()}
-    nama_t += list(LR_SUB)
-    kunci([["14 tahap", "urutan sama untuk setiap gambar; tahap 14 dipecah per sub-langkah", ""], ["0–255 → 0/1", "Otsu mengubah abu-abu menjadi masker", "tb"],
+    nama_t.append("14 · Keputusan TB / Normal")
+    kunci([["14 tahap", "urutan sama untuk setiap gambar", ""], ["0–255 → 0/1", "Otsu mengubah abu-abu menjadi masker", "tb"],
            [f(int(seg["paru"].sum()), 0), "piksel paru di masker akhir", "nr"], ["–" if P is None else pc(P["p"]), "peluang TB rontgen ini", "tb" if P and P["keputusan"] == "TB" else "nr"]])
     pil = st.radio("Pilih tahap", nama_t, horizontal=True, key="tahap")
     i_t = nama_t.index(pil)
@@ -1033,7 +1065,8 @@ with tabs[0]:
             st.caption("Masker paru dipakai sebagai cetakan di atas citra **resize** (bukan CLAHE). Tahap 10–12 membuat peta per piksel, tahap 13 meringkasnya menjadi 12 angka.")
             TAHAP_ARYA[i_t - len(TAHAP)][1]()
     else:
-        tahap_lr(LR_SUB[pil])
+        st.subheader(f"Tahap {pil} (Wuli)")
+        lr_ringkas()
     with st.expander("Pembanding: tahapan deep learning (CNN), tidak dipakai di sini"):
         st.markdown("\n".join([
             "Deep learning (CNN) tidak dipakai karena tujuan tugas ini pipeline yang setiap langkahnya bisa dihitung tangan. "
@@ -1262,36 +1295,10 @@ with tabs[3]:
 
 # ================================================================ 4. KEPUTUSAN
 with tabs[4]:
-    belajar.dasar_kotak([12])   # dasar & rumus baku paling atas (isi sama dengan demo HTML)
-    belajar.materi_tahap("wuli", HASIL)   # data yang dipakai, kamus simbol, simulasi mini bergerak, ilustrasi (sama dengan demo)
-    if P is None:
-        st.warning("Tidak ada keputusan: segmentasi gagal.")
-    else:
-        bob = sorted(P["tabel"], key=lambda t_: t_["bobot"])
-        kunci([[f"+{f(bob[-1]['bobot'], 2)}", f"{bob[-1]['fitur']}: paling mendorong ke TB", "tb"], [f(bob[0]["bobot"], 2), f"{bob[0]['fitur']}: paling mendorong ke Normal", "nr"],
-               [f(THR), "threshold (90% TB latih tertangkap)", ""], [pc(P["p"]), "peluang TB rontgen ini", "tb" if P["keputusan"] == "TB" else "nr"]])
-        df = pd.DataFrame(P["tabel"])[["fitur", "x", "rata2_latih", "sd_latih", "x_std", "bobot", "kontribusi"]]
-        df["arah"] = np.where(df["kontribusi"] > 0, "▲ ke TB", "▼ ke Normal")
-        st.dataframe(df.style.format({c_: "{:.3f}" for c_ in df.columns if c_ not in ("fitur", "arah")})
-                     .map(lambda v: f"color: {PINK}" if v == "▲ ke TB" else f"color: {NBLUE}", subset=["arah"]), hide_index=True, width="stretch")
-        sm = sum(t_["kontribusi"] for t_ in P["tabel"])
-        st.code(f"x′ = (x − rata2_latih) / sd_latih      ← rata2 dan sd HANYA dari data latih\n"
-                f"s  = b + Σ w·x′ = {f(P['intercept'])} + ({f(sm)}) = {f(P['s'])}\n"
-                f"p  = 1 / (1 + e^(−s)) = 1 / (1 + {f(float(np.exp(-P['s'])), 4)}) = {f(P['p'], 4)}\n"
-                f"p {'≥' if P['p'] >= THR else '<'} threshold {f(THR)} → ŷ = {1 if P['keputusan'] == 'TB' else 0} ({P['keputusan']})"
-                + (f"      label asli y = {1 if lab == 'TB' else 0} ({lab})" if lab else ""), language=None)
-        g1, g2 = st.columns(2)
-        with g1:
-            fig, ax = gambar(5.5, 2.8)
-            ss = np.linspace(-6, 6, 200)
-            ax.plot(ss, 1 / (1 + np.exp(-ss)), color="#7d8fff", lw=2, label="sigmoid")
-            ax.axhline(THR, color=WARN, ls="--", lw=1.2, label="threshold")
-            ax.axvline(np.clip(P["s"], -6, 6), color=PINK if P["keputusan"] == "TB" else NBLUE, lw=1.8, label="s rontgen ini")
-            ax.set_xlabel("s")
-            ax.set_ylabel("p")
-            ax.legend(facecolor=BG, labelcolor=FG, fontsize=8, edgecolor=GRID)
-            tampil(fig)
-        with g2:
+    st.subheader("Tahap 4 · Keputusan: TB atau Normal (Wuli)")
+    lr_ringkas()
+    if st.toggle("Tampilkan materi tambahan (sebaran skor uji, kalkulator, dasar rumus, simulasi, kamus simbol, video, kode)", key="lr_lebih"):
+        if P is not None:
             fig, ax = gambar(5.5, 2.8)
             bins = np.linspace(0, 1, 41)
             ax.hist(SKOR.loc[SKOR["kelas"] == "Normal", "skor"], bins, color=NBLUE, alpha=.7, label="Normal (uji)")
@@ -1301,30 +1308,24 @@ with tabs[4]:
             ax.set_xlabel("skor (peluang TB)")
             ax.legend(facecolor=BG, labelcolor=FG, fontsize=8, edgecolor=GRID)
             tampil(fig)
-        with st.expander("Kalkulator logistic: geser fitur, hitung y", expanded=True):
-            st.markdown("**y** = label asli (1 = TB, 0 = Normal). **p** = peluang TB dari model. **ŷ** = jawaban model: 1 bila p ≥ threshold. "
-                        "Geser x′ (fitur yang sudah distandardisasi; 0 = rata-rata data latih).")
-            y_asli = st.radio("label asli y", [1, 0], index=0 if lab == "TB" else 1, horizontal=True, format_func=lambda v: f"{v} ({'TB' if v else 'Normal'})", key=f"ly_{nama}")
-            cols = st.columns(3)
-            xs = []
-            for i, t_ in enumerate(P["tabel"]):
-                xs.append(cols[i % 3].slider(t_["fitur"], -5.0, 5.0, float(np.clip(t_["x_std"], -5, 5)), .05, key=f"lc_{i}_{nama}"))
-            s_ = P["intercept"] + sum(t_["bobot"] * x_ for t_, x_ in zip(P["tabel"], xs))
-            p_ = 1 / (1 + np.exp(-s_))
-            yh = int(p_ >= THR)
-            ll = -(y_asli * np.log(max(p_, 1e-12)) + (1 - y_asli) * np.log(max(1 - p_, 1e-12)))
-            st.code(f"s = b + Σ w·x′ = {f(P['intercept'])} + ({f(s_ - P['intercept'])}) = {f(s_)}\n"
-                    f"p = 1 / (1 + e^(−s)) = {f(p_, 4)}\nŷ = {yh} ({'TB' if yh else 'Normal'})   y asli = {y_asli} → {'✔ benar' if yh == y_asli else '✘ salah'}\n"
-                    f"log-loss = −[y·ln p + (1−y)·ln(1−p)] = {f(ll)}", language=None)
-        with st.expander("Apa yang dilakukan logistic regression saat latihan"):
-            st.markdown(f"1. **Standardisasi**: rata-rata dan sd tiap fitur dari {f(M4['n_latih'], 0)} foto latih; x′ = (x − rata2) / sd.\n"
-                        "2. **Mulai** dengan w = 0, b = 0 → p = 0,5 untuk semua foto.\n"
-                        "3. **Prediksi** p = 1 / (1 + e^(−(b + Σ w·x′))) untuk setiap foto latih.\n"
-                        f"4. **Ukur kesalahan** L = Σ bobot_kelas · log-loss + ‖w‖² / (2C); bobot TB × {f(M4['n_latih'] / (2 * M4['n_tb']), 2)}, Normal × {f(M4['n_latih'] / (2 * M4['n_normal']), 2)}.\n"
-                        "5. **Gradien** ∂L/∂wⱼ = Σ bobot_kelas · (p − y) · x′ⱼ + wⱼ / C.\n"
-                        f"6. **Perbarui** w dan b (solver lbfgs), ulangi 3–6; berhenti setelah {M4['iterasi']} iterasi (log-loss latih {f(M4['log_loss_latih'])}).\n"
-                        f"7. **Pilih threshold** di data latih supaya ≥ 90% TB tertangkap → {f(THR)}.")
-    kode("wuli")
+            with st.expander("Kalkulator logistic: geser fitur, hitung y", expanded=False):
+                st.markdown("**y** = label asli (1 = TB, 0 = Normal). **p** = peluang TB dari model. **ŷ** = jawaban model: 1 bila p ≥ threshold. "
+                            "Geser x′ (fitur yang sudah distandardisasi; 0 = rata-rata data latih).")
+                y_asli = st.radio("label asli y", [1, 0], index=0 if lab == "TB" else 1, horizontal=True, format_func=lambda v: f"{v} ({'TB' if v else 'Normal'})", key=f"ly_{nama}")
+                cols = st.columns(3)
+                xs = []
+                for i, t_ in enumerate(P["tabel"]):
+                    xs.append(cols[i % 3].slider(t_["fitur"], -5.0, 5.0, float(np.clip(t_["x_std"], -5, 5)), .05, key=f"lc_{i}_{nama}"))
+                s_ = P["intercept"] + sum(t_["bobot"] * x_ for t_, x_ in zip(P["tabel"], xs))
+                p_ = 1 / (1 + np.exp(-s_))
+                yh = int(p_ >= THR)
+                ll = -(y_asli * np.log(max(p_, 1e-12)) + (1 - y_asli) * np.log(max(1 - p_, 1e-12)))
+                st.code(f"s = b + Σ w·x′ = {f(P['intercept'])} + ({f(s_ - P['intercept'])}) = {f(s_)}\n"
+                        f"p = 1 / (1 + e^(−s)) = {f(p_, 4)}\nŷ = {yh} ({'TB' if yh else 'Normal'})   y asli = {y_asli} → {'✔ benar' if yh == y_asli else '✘ salah'}\n"
+                        f"log-loss = −[y·ln p + (1−y)·ln(1−p)] = {f(ll)}", language=None)
+        belajar.dasar_kotak([12])   # dasar & rumus baku (isi sama dengan demo HTML)
+        belajar.materi_tahap("wuli", HASIL)   # data yang dipakai, kamus simbol, simulasi mini bergerak, ilustrasi (sama dengan demo)
+        kode("wuli")
 
 # ================================================================ 5. EVALUASI
 with tabs[5]:

@@ -720,13 +720,14 @@ KENAPA_TAHAP = {
 }
 
 
-# ================================================================ Wuli: logistic regression dipecah per sub-langkah (11a... di demo, 14a... di aplikasi)
-# (judul, alamat, catatan). Tiap tautan dibuka dan dicocokkan isinya pada 3 Desember 2026.
+# ================================================================ Wuli: logistic regression diringkas (4 langkah memutuskan + 2 asal angka),
+# dipakai demo HTML dan aplikasi. Tampilan awal: judul, satu kalimat, satu angka. Rinciannya dibuka lewat "Penjelasan lengkap".
+# (judul, alamat, catatan). Tiap tautan dibuka dan dicocokkan isinya pada 4 Desember 2026.
 LR_SUMBER = {
     "sk_lr": ("scikit-learn 1.9.1: LogisticRegression", "https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.LogisticRegression.html",
               "arti C, solver lbfgs, class_weight, n_iter_"),
     "sk_rumus": ("scikit-learn 1.9.1: User Guide, Logistic regression", "https://scikit-learn.org/stable/modules/linear_model.html#logistic-regression",
-                 "fungsi kesalahan = log-loss + penalti; solver lbfgs"),
+                 "fungsi kesalahan = log-loss + penalti; solver lbfgs (cara quasi-Newton, mendekati BFGS)"),
     "sk_scaler": ("scikit-learn 1.9.1: StandardScaler", "https://scikit-learn.org/stable/modules/generated/sklearn.preprocessing.StandardScaler.html",
                   "z = (x − u) / s, u dan s dari data latih"),
     "sk_kelas": ("scikit-learn 1.9.1: compute_class_weight", "https://scikit-learn.org/stable/modules/generated/sklearn.utils.class_weight.compute_class_weight.html",
@@ -753,8 +754,9 @@ LR_SUMBER = {
 
 
 def lr_langkah(info: dict, bobot: list[dict], uji: dict) -> list[dict]:
-    """Sub-langkah logistic regression. info = ringkasan['tahap4'], uji = ringkasan['tahap5'],
-    bobot = isi hasil/4_model/bobot_model.csv. Angka model hanya berasal dari tiga masukan itu (atau hitungan langsung darinya)."""
+    """Enam kartu Tahap 4. info = ringkasan['tahap4'], uji = ringkasan['tahap5'], bobot = isi hasil/4_model/bobot_model.csv.
+    Angka model hanya berasal dari tiga masukan itu dan config.py (atau hitungan langsung darinya).
+    rontgen: angka kunci yang bergantung pada rontgen yang dibuka ('s', 'p', 'putus'); diisi oleh demo / aplikasi."""
     def a(x, d=3):
         return f"{x:,.{d}f}".replace(",", "_").replace(".", ",").replace("_", ".").replace("-", "−")
 
@@ -764,109 +766,115 @@ def lr_langkah(info: dict, bobot: list[dict], uji: dict) -> list[dict]:
     n, n1, n0 = info["n_latih"], info["n_tb"], info["n_normal"]
     thr, b0 = info["threshold"], info["intercept"]
     urut = sorted(bobot, key=lambda r: -r["bobot"])
+    per = {r["fitur"]: r for r in bobot}
     contoh = urut[0]
-    boleh = int((1 - C.TARGET_SENSITIVITY) * n1)                 # sama dengan threshold_sensitivitas()
+    target = C.TARGET_SENSITIVITY
+    boleh = int((1 - target) * n1)                 # sama dengan threshold_sensitivitas()
     kena = round(info["sens_latih"] * n1)
     cw1, cw0 = n / (2 * n1), n / (2 * n0)
     p_nol = 1 / (1 + math.exp(-b0))
+    ci = uji["ci95"]["sensitivitas"]
 
-    def L(kode, judul, analogi, isi, *sumber):
-        return {"kode": kode, "judul": judul, "analogi": analogi, "isi": isi, "sumber": list(sumber)}
+    def K(kunci, kelompok, judul, kalimat, angka, ket, rumus, simbol, contoh_isi, alasan, sumber, rontgen=None, bobot_tabel=None):
+        return {"kunci": kunci, "kelompok": kelompok, "judul": judul, "kalimat": kalimat, "angka": angka, "ket": ket, "rontgen": rontgen,
+                "rumus": rumus, "simbol": simbol, "contoh": contoh_isi, "alasan": alasan, "sumber": sumber, "bobot": bobot_tabel}
 
+    pakai, asal = "Cara model memutuskan satu rontgen", "Dari mana angka-angkanya (dikerjakan sekali, sebelum model dipakai)"
     return [
-        L("a", "Standardisasi",
-          "Nilai 80 di ujian yang sulit bisa lebih hebat daripada 80 di ujian yang mudah. Supaya adil, nilai dibandingkan dengan rata-rata kelasnya.",
-          ["12 fitur punya skala berbeda-beda. Tiap fitur diubah dulu ke skala yang sama: <b>x′ = (x − rata-rata latih) / sd latih</b>.",
-           "x′ = 0 berarti persis rata-rata. x′ = +1 berarti satu simpangan baku (sd) di atas rata-rata; x′ = −1 satu sd di bawahnya.",
-           f"Contoh dari model: {contoh['fitur']} punya rata-rata latih {a(contoh['rata2_latih'])} dan sd {a(contoh['sd_latih'])}.",
-           "Rata-rata dan sd dihitung <b>hanya dari data latih</b>, lalu dipakai apa adanya untuk rontgen baru."],
-          "sk_scaler", "g_norm"),
-        L("b", "Bobot",
-          "Seperti juri lomba: tiap kriteria punya pengali sendiri. Kriteria yang dianggap penting pengalinya besar.",
-          ["Setiap fitur punya satu <b>bobot w</b> hasil belajar. Sumbangan fitur = <b>w × x′</b>.",
-           "w positif: fitur di atas rata-rata mendorong ke TB. w negatif: mendorong ke Normal. w dekat 0: pengaruhnya kecil.",
-           "Tiga bobot terbesar: " + ", ".join(f"{r['fitur']} (+{a(r['bobot'])})" for r in urut[:3]) + ".",
-           "Tiga bobot paling negatif: " + ", ".join(f"{r['fitur']} ({a(r['bobot'])})" for r in urut[::-1][:3]) + ".",
-           "Hati-hati: bobot bekerja <b>bersama-sama</b> dan sebagian fitur saling mirip, jadi satu bobot jangan dibaca sebagai sebab medis."],
-          "g_lr", "sk_lr"),
-        L("c", "Jumlahkan + intercept",
-          "Seperti timbangan: sumbangan positif ditaruh di sisi TB, sumbangan negatif di sisi Normal. Timbangannya sendiri sudah miring sedikit sebelum diisi.",
-          ["Ke-12 sumbangan dijumlahkan, lalu ditambah <b>intercept b</b> (angka awal): <b>s = b + Σ w × x′</b>.",
-           f"Intercept model ini b = <b>{a(b0)}</b>.",
-           f"Kalau semua fitur persis rata-rata (semua x′ = 0), maka s = b = {a(b0)}.",
-           "Skor s boleh bernilai berapa saja, negatif atau positif. s belum berupa peluang."],
-          "g_lr"),
-        L("d", "Sigmoid",
-          "Seperti tombol peredup lampu: diputar sejauh apa pun, terangnya tetap di antara mati (0) dan paling terang (1).",
-          ["Sigmoid mengubah skor s menjadi angka antara 0 dan 1: <b>p = 1 / (1 + e^(−s))</b>.",
-           "s = 0 menjadi p = 0,5. Makin positif s, p makin mendekati 1. Makin negatif s, p makin mendekati 0.",
-           f"Contoh: semua fitur rata-rata memberi s = {a(b0)}, sehingga p = {a(p_nol)}.",
-           "p dibaca sebagai <b>peluang TB menurut model</b>, bukan kepastian dan bukan diagnosis."],
-          "g_sigmoid"),
-        L("e", "Bandingkan dengan threshold",
-          "Seperti alarm asap: baru berbunyi kalau asapnya melewati batas yang sudah disetel.",
-          [f"Model ini memakai batas (threshold) <b>{a(thr)}</b>, bukan 0,5.",
-           f"p ≥ {a(thr)} dijawab <b>TB</b> (perlu diperiksa lanjut). p di bawah itu dijawab <b>Normal</b>.",
-           "Dari mana angka batas itu berasal dijelaskan di sub-langkah l."],
-          "g_thr"),
-        L("f", "Belajar: mulai dari bobot 0",
-          "Seperti murid di hari pertama yang belum tahu apa-apa: belum ada petunjuk yang dianggap penting.",
-          ["Sub-langkah a sampai e adalah cara <b>memakai</b> model. Mulai di sini: bagaimana 12 bobot dan b <b>ditemukan</b>.",
-           "Di awal semua bobot dan intercept bernilai <b>0</b> (begitulah kode scikit-learn memulainya).",
-           "Akibatnya s = 0 untuk setiap rontgen, jadi p = 0,5: model masih menebak setengah-setengah.",
-           f"Bahan belajarnya {a(n, 0)} citra latih ({a(n1, 0)} TB, {a(n0, 0)} Normal). Data uji tidak disentuh."],
-          "sk_lr"),
-        L("g", "Belajar: ukur kesalahan (log-loss)",
-          "Seperti taruhan: yakin sekali lalu salah, dendanya besar. Ragu-ragu lalu salah, dendanya lebih kecil.",
-          ["Satu citra: <b>log-loss = −ln(peluang yang diberikan model untuk jawaban yang benar)</b>.",
-           "Contoh hitungan (bukan dari data): jawaban benar diberi peluang 0,9 → denda 0,105; diberi peluang 0,1 → denda 2,303.",
-           "Saat semua bobot 0, setiap p = 0,5, jadi denda tiap citra −ln 0,5 = 0,693.",
-           f"Sesudah selesai belajar, rata-rata log-loss di data latih = <b>{a(info['log_loss_latih'])}</b> (rata-rata biasa, tanpa bobot kelas)."],
-          "g_loss", "sk_rumus"),
-        L("h", "Belajar: rem untuk bobot (C = 1)",
-          "Seperti bagasi pesawat: boleh membawa barang, tetapi makin berat makin mahal. Jadi bawa yang berguna saja.",
-          ["Selain kesalahan, bobot yang terlalu besar juga diberi denda (<b>penalti L2</b>, dihitung dari kuadrat bobot).",
-           "Tujuannya supaya model tidak terlalu menghafal data latih.",
-           f"Kekuatan rem diatur oleh <b>C = {a(info['C'], 0)}</b> (nilai bawaan scikit-learn). Makin kecil C, makin kuat remnya.",
-           "Yang diperkecil saat belajar: <b>denda kesalahan + denda bobot besar</b>."],
-          "sk_lr", "sk_rumus", "g_loss"),
-        L("i", "Belajar: gradien (arah turun)",
-          "Seperti turun gunung berkabut: dasar lembah tidak terlihat, tetapi kaki bisa merasakan ke arah mana tanah menurun.",
-          ["<b>Gradien</b> memberi tahu, untuk tiap bobot: kalau bobot ini dinaikkan sedikit, total denda naik atau turun, dan seberapa cepat.",
-           "Bobot lalu digeser ke arah yang <b>menurunkan</b> denda.",
-           "Kalau gradien sudah hampir 0, tanahnya sudah hampir datar: sudah dekat dasar lembah."],
-          "g_gd"),
-        L("j", f"Belajar: geser bobot, {info['iterasi']} putaran",
-          "Seperti menyetel radio: putar sedikit, dengarkan, putar lagi, sampai suaranya tidak bisa dibuat lebih jernih.",
-          ["Gambaran satu putaran: hitung p semua citra latih → hitung denda → hitung gradien → geser 12 bobot dan b.",
-           f"Model ini berhenti sendiri setelah <b>{info['iterasi']} putaran</b>, karena sudah memenuhi syarat berhenti (hampir tidak bisa membaik lagi); batas maksimal di program 5.000.",
-           "Penggesernya bernama <b>lbfgs</b>: selain gradien sekarang, ia memakai ingatan beberapa putaran sebelumnya untuk memperkirakan seberapa jauh harus melangkah. "
-           "Jadi bukan gradient descent paling sederhana yang langkahnya tetap.",
-           "Hasil akhirnya adalah bobot dan intercept yang dipakai di sub-langkah b dan c."],
-          "sk_lr", "sk_rumus", "g_gd"),
-        L("k", "class_weight balanced",
-          "Seperti diskusi dengan 5 orang bersuara A dan 1 orang bersuara B: suara si B diberi pengeras supaya tetap terdengar.",
-          [f"Data latih timpang: {a(n1, 0)} TB melawan {a(n0, 0)} Normal. Tanpa koreksi, model cenderung lebih mementingkan Normal.",
-           "Rumus balanced: <b>bobot kelas = n / (2 × jumlah citra kelas itu)</b>.",
-           f"TB: {a(n, 0)} / (2 × {a(n1, 0)}) = <b>{a(cw1, 2)}</b>. Normal: {a(n, 0)} / (2 × {a(n0, 0)}) = <b>{a(cw0, 2)}</b>.",
-           f"Artinya denda pada 1 citra TB dikalikan sekitar {a(cw1 / cw0, 1)} kali lipat dibanding 1 citra Normal. Ini berlaku selama belajar (sub-langkah g sampai j).",
-           "Karena koreksi ini, p jangan dibaca sebagai persentase penderita TB di masyarakat."],
-          "sk_kelas", "sk_lr"),
-        L("l", f"Memilih threshold {a(thr)}",
-          "Seperti jaring ikan: lubangnya disetel supaya paling sedikit 9 dari 10 ikan sasaran tertangkap, walau ada ikan lain yang ikut terjaring.",
-          [f"Targetnya: paling sedikit <b>{a(100 * C.TARGET_SENSITIVITY, 0)}% TB di data latih</b> tertangkap (sensitivitas).",
-           f"Skor {a(n1, 0)} citra TB latih diurutkan dari kecil ke besar. Yang boleh terlewat: 10% × {a(n1, 0)}, dibulatkan ke bawah = {boleh} citra.",
-           f"Threshold = skor TB urutan ke-{boleh + 1} = <b>{a(thr, 4)}</b>.",
-           f"Hasil di data latih: sensitivitas {p(info['sens_latih'])} ({kena} dari {a(n1, 0)} TB), spesifisitas {p(info['spes_latih'])}.",
-           f"Di data <b>uji</b>: sensitivitas {p(uji['sensitivitas'])}, spesifisitas {p(uji['spesifisitas'])}. Jadi di data uji sensitivitas <b>belum mencapai 90%</b>.",
-           "Pembanding WHO untuk tes triase TB: minimal sensitivitas di atas 90% dan spesifisitas di atas 70% (profil 2015, kini berstatus arsip), "
-           "diukur terhadap tes konfirmasi. Angka dari dataset ini tidak membuktikan program memenuhi syarat WHO."],
-          "g_thr", "who_triase", "who_2025"),
-        L("m", "Keputusan akhir: TB atau Normal",
-          "Seperti petugas penyaring di pintu depan: ia tidak mengobati, hanya menentukan siapa yang perlu diteruskan ke dokter.",
-          ["Urutannya: 12 fitur → standardisasi → kali bobot → jumlahkan + b → sigmoid → bandingkan dengan threshold.",
-           "<b>TB</b> artinya suspek: perlu pemeriksaan lanjutan (tes dahak/TCM dan dokter). <b>Normal</b> artinya tidak suspek menurut model.",
-           f"Di {a(uji['n_uji'], 0)} citra uji: {uji['TP']} TB tertangkap, {uji['FN']} TB terlewat, {uji['TN']} Normal dijawab benar, {uji['FP']} Normal dikira TB.",
-           "Ini alat belajar, bukan alat diagnosis."],
-          "g_thr"),
+        K("skala", pakai, "Samakan skala",
+          "Tiap ukuran dari rontgen diubah menjadi “seberapa jauh dari rata-rata”, supaya adil dibandingkan.",
+          str(len(bobot)), "ukuran rontgen (disebut fitur) yang disamakan skalanya",
+          "x′ = (x − rata-rata) ÷ sd",
+          [("x", "nilai asli satu fitur pada rontgen ini"), ("rata-rata", "rata-rata fitur itu di rontgen latih (contoh untuk belajar)"),
+           ("sd", "simpangan baku: seberapa menyebar nilai fitur itu di rontgen latih"),
+           ("x′", "nilai baru. 0 = persis rata-rata; +1 = satu sd di atasnya; −1 = satu sd di bawahnya")],
+          [f"{contoh['fitur']}: rata-rata latih {a(contoh['rata2_latih'])}, sd {a(contoh['sd_latih'])}. "
+           f"Nilai satu sd di atas rata-rata (sekitar {a(contoh['rata2_latih'] + contoh['sd_latih'])}) menjadi x′ = +1."],
+          [f"Skala aslinya jauh berbeda: rata-rata kanan_std {a(per['kanan_std']['rata2_latih'], 2)}, sedangkan rata-rata kanan_luas "
+           f"{a(per['kanan_luas']['rata2_latih'])}. Setelah disamakan, bobot di langkah 2 bisa dibandingkan satu sama lain.",
+           "Rata-rata dan sd dihitung <b>hanya dari data latih</b>, supaya data uji tidak ikut mengajari model."],
+          ["sk_scaler", "g_norm"]),
+        K("jumlah", pakai, "Kali bobot, lalu jumlahkan",
+          "Tiap ukuran dikali besar pengaruhnya (disebut bobot), lalu semuanya dijumlahkan menjadi satu skor.",
+          None, "skor s rontgen ini; makin besar, makin condong ke TB",
+          "s = b + w₁·x′₁ + w₂·x′₂ + … + w₁₂·x′₁₂\n  = b + Σ w·x′",
+          [("s", "skor gabungan; boleh negatif atau positif, belum berupa peluang"), ("w", "bobot satu fitur, hasil belajar (langkah 5)"),
+           ("x′", "nilai fitur setelah disamakan skalanya (langkah 1)"), ("Σ", "jumlahkan untuk ke-12 fitur"),
+           ("b", f"intercept, angka awal sebelum fitur dihitung; di model ini {a(b0)}")],
+          [f"Kalau semua fitur persis rata-rata (semua x′ = 0), maka s = b = {a(b0)}.",
+           f"Fitur {contoh['fitur']} yang satu sd di atas rata-rata menambah skor sebesar bobotnya, {a(contoh['bobot'])}."],
+          ["Dengan cara ini sumbangan tiap fitur bisa dilihat satu per satu dan dihitung dengan tangan.",
+           "Bobot positif: nilai di atas rata-rata mendorong ke TB. Bobot negatif: mendorong ke Normal.",
+           "<b>Keterbatasan:</b> bobot bekerja bersama-sama dan sebagian fitur mengukur hal serupa (misalnya ukuran yang sama untuk paru kanan "
+           "dan kiri), jadi satu bobot jangan dibaca sebagai sebab medis. Contohnya kiri_luas berbobot positif "
+           f"(+{a(per['kiri_luas']['bobot'])}), padahal keterangan fiturnya menghubungkan paru yang <i>kecil</i> dengan masalah."],
+          ["g_lr", "sk_lr"], "s", [{"fitur": r["fitur"], "arti": r["arti"], "bobot": a(r["bobot"])} for r in urut]),
+        K("sigmoid", pakai, "Ubah jadi angka 0 sampai 1",
+          "Skor tadi diubah menjadi angka antara 0 dan 1; makin dekat 1, makin kuat dugaan TB menurut model.",
+          None, "peluang TB menurut model untuk rontgen ini",
+          "p = 1 ÷ (1 + e^(−s))",
+          [("p", "peluang TB menurut model, antara 0 dan 1"), ("s", "skor dari langkah 2"), ("e", "bilangan tetap, sekitar 2,718"),
+           ("e^(−s)", "e dipangkatkan minus s")],
+          ["s = 0 menjadi p = 0,5.", f"Semua fitur rata-rata: s = {a(b0)}, sehingga p = {a(p_nol)}."],
+          ["Skor s bisa bernilai berapa saja. Fungsi ini (namanya <b>sigmoid</b>) selalu menghasilkan angka di antara 0 dan 1, "
+           "dan skor yang lebih besar selalu memberi angka yang lebih besar.",
+           "p adalah dugaan model, bukan kepastian dan bukan diagnosis. Karena TB sengaja diberi bobot lebih berat saat belajar "
+           "(langkah 5), p juga tidak boleh dibaca sebagai persentase penderita TB di masyarakat."],
+          ["g_sigmoid", "g_lr"], "p"),
+        K("putus", pakai, "Bandingkan dengan batas, lalu putuskan",
+          f"Kalau angkanya {a(thr)} atau lebih, jawabannya TB (perlu diperiksa lanjut); kalau kurang, Normal.",
+          a(thr), "batas keputusan (threshold)",
+          f"jawaban = TB      bila p ≥ {a(thr, 4)}\njawaban = Normal  bila p < {a(thr, 4)}",
+          [("p", "peluang TB menurut model (langkah 3)"), (a(thr, 4), "batas keputusan; asalnya dijelaskan di langkah 6")],
+          [f"Di {a(uji['n_uji'], 0)} rontgen uji (tidak dipakai belajar): {uji['TP']} TB tertangkap, <b>{uji['FN']} TB terlewat</b>, "
+           f"{uji['TN']} Normal dijawab benar, <b>{uji['FP']} Normal dikira TB</b>."],
+          ["Batasnya tidak memakai 0,5, tetapi dipilih dari data latih berdasarkan sasaran banyaknya kasus TB yang harus tertangkap.",
+           "“TB” di sini berarti dicurigai dan perlu pemeriksaan lanjutan. Ini alat belajar, bukan alat diagnosis."],
+          ["g_thr"], "putus"),
+        K("belajar", asal, "Bagaimana bobot dipelajari",
+          "Komputer menebak, mengukur seberapa salah tebakannya, lalu memperbaiki bobot berulang-ulang.",
+          a(n, 0), f"rontgen latih ({a(n1, 0)} TB, {a(n0, 0)} Normal)",
+          "yang diperkecil:  J = ½·‖w‖² + C · Σ c · log-loss\n"
+          "satu rontgen:     log-loss = −[ y·ln p + (1−y)·ln(1−p) ]\n"
+          "bobot kelas:      c = n ÷ (2 × n_kelas)\n"
+          "gradien bobot j:  ∂J/∂wⱼ = C · Σ c·(p − y)·x′ⱼ + wⱼ\n"
+          "gradien b:        ∂J/∂b  = C · Σ c·(p − y)",
+          [("J", "total “denda” yang ingin dibuat sekecil mungkin"), ("‖w‖²", "jumlah kuadrat semua bobot; denda untuk bobot yang terlalu besar (penalti L2)"),
+           ("C", f"pengatur kuatnya penalti; di sini {a(C.LR_C, 0)}. Makin kecil C, makin kuat penaltinya"),
+           ("Σ", "jumlahkan untuk semua rontgen latih"), ("y", "jawaban sebenarnya: 1 = TB, 0 = Normal"), ("p", "tebakan model (langkah 3)"),
+           ("ln", "logaritma natural"), ("log-loss", "denda satu tebakan: kecil bila yakin dan benar, besar bila yakin tetapi salah"),
+           ("c", "pengali denda menurut kelas"), ("n, n_kelas", "jumlah semua rontgen latih, dan jumlah di kelas itu"),
+           ("∂J/∂wⱼ", "gradien: ke arah mana dan seberapa cepat J berubah bila bobot ke-j dinaikkan sedikit")],
+          [f"Bobot kelas TB = {a(n, 0)} ÷ (2 × {a(n1, 0)}) = <b>{a(cw1, 2)}</b>. Normal = {a(n, 0)} ÷ (2 × {a(n0, 0)}) = <b>{a(cw0, 2)}</b>.",
+           "Contoh hitungan (bukan dari data): jawaban sebenarnya TB. Bila p = 0,9, log-loss = −ln 0,9 = 0,105. Bila p = 0,1, log-loss = −ln 0,1 = 2,303.",
+           "Awalnya semua bobot dan b bernilai 0, sehingga p = 0,5 untuk setiap rontgen dan log-loss tiap rontgen = −ln 0,5 = 0,693.",
+           "Lalu berulang: hitung p, hitung denda, hitung gradien, geser bobot ke arah yang menurunkan denda.",
+           f"Berhenti setelah <b>{info['iterasi']} putaran</b>, sebelum batas maksimal 5.000, karena syarat berhentinya sudah terpenuhi. "
+           f"Rata-rata log-loss di data latih di akhir: <b>{a(info['log_loss_latih'])}</b> (tanpa bobot kelas). Intercept b = {a(b0)}."],
+          [f"TB jauh lebih sedikit ({a(n1, 0)} banding {a(n0, 0)}). Dengan bobot kelas (class_weight = balanced), kesalahan pada 1 rontgen TB "
+           f"dihitung sekitar {a(cw1 / cw0, 1)} kali kesalahan pada 1 rontgen Normal, supaya TB tidak terabaikan.",
+           "Penalti pada bobot besar dipakai supaya model tidak terlalu menghafal data latih.",
+           f"C = {a(C.LR_C, 0)} adalah nilai bawaan scikit-learn. <b>Keterbatasan:</b> nilai ini ditetapkan saja, tidak dibandingkan dengan nilai C lain.",
+           "Penggeser bobotnya bernama <b>lbfgs</b> (pilihan bawaan scikit-learn). Rumus gradien di atas menunjukkan arah turun; "
+           "lbfgs yang menentukan seberapa jauh melangkah.",
+           "Data uji tidak disentuh pada tahap ini."],
+          ["sk_lr", "sk_rumus", "sk_kelas", "g_loss", "g_gd"]),
+        K("batas", asal, "Bagaimana batas dipilih",
+          f"Batas disetel pada rontgen latih supaya paling sedikit {a(100 * target, 0)} dari 100 kasus TB tertangkap.",
+          p(info["sens_latih"]), f"TB latih tertangkap; di data uji {p(uji['sensitivitas'])}",
+          f"k = ⌊(1 − {a(target, 2)}) × n_TB⌋\nbatas = skor TB urutan ke-(k + 1), diurutkan dari yang terkecil",
+          [("n_TB", "jumlah rontgen TB di data latih"), ("k", "jumlah kasus TB yang boleh terlewat"), ("⌊ ⌋", "bulatkan ke bawah"),
+           ("sensitivitas", "dari semua yang benar TB, berapa persen yang dijawab TB"),
+           ("spesifisitas", "dari semua yang benar Normal, berapa persen yang dijawab Normal")],
+          [f"k = ⌊{a(1 - target, 2)} × {a(n1, 0)}⌋ = {boleh}. Batas = skor TB urutan ke-{boleh + 1} = <b>{a(thr, 4)}</b>.",
+           f"Data latih: sensitivitas {p(info['sens_latih'])} ({kena} dari {a(n1, 0)} TB), spesifisitas {p(info['spes_latih'])}.",
+           f"Data uji: sensitivitas <b>{p(uji['sensitivitas'])}</b> ({uji['TP']} dari {uji['n_tb']} TB), spesifisitas {p(uji['spesifisitas'])}. "
+           f"Selang kepercayaan 95% untuk sensitivitas uji: {p(ci[0])} sampai {p(ci[1])}."],
+          [f"<b>Keterbatasan:</b> di data uji sensitivitas <b>belum mencapai {a(100 * target, 0)}%</b>. Angka latih diukur pada data yang sama "
+           "dengan yang dipakai melatih model dan memilih batas, jadi angka uji lebih jujur menggambarkan rontgen baru.",
+           "Sasaran 90% dipakai karena melewatkan orang sakit dianggap lebih merugikan daripada salah curiga.",
+           "Pembanding: profil WHO 2015 untuk tes triase TB (kini berstatus arsip) meminta sensitivitas di atas 90% dan spesifisitas di atas 70% "
+           "terhadap tes konfirmasi. WHO menerbitkan profil skrining baru pada 2025; angka targetnya belum terverifikasi di sini. "
+           "Hasil pada dataset ini tidak membuktikan program memenuhi syarat WHO."],
+          ["g_thr", "who_triase", "who_2025"]),
     ]
