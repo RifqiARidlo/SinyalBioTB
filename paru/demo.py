@@ -204,9 +204,9 @@ def simulasi_demo() -> dict:
             "kenapa": KENAPA_TAHAP["ridlo"]["tahap"]}
 
 
-def materi_demo(ringkasan: dict, bobot: list[dict]) -> dict:
+def materi_demo(ringkasan: dict, bobot: list[dict], out: Path | None = None) -> dict:
     """Teks bersama (materi.py) yang juga dipakai aplikasi Streamlit."""
-    return {"bab": materi.BAB, "dasar": [{"dasar": d, "rumus": r, "simbol": s, "sumber": b} for d, r, s, b in materi.DASAR],
+    return {"data_kelas": materi.data_kelas(out) if out is not None else None, "bab": materi.BAB, "dasar": [{"dasar": d, "rumus": r, "simbol": s, "sumber": b} for d, r, s, b in materi.DASAR],
             "simbol": materi.SIMBOL, "alur": materi.ALUR_DATA, "alur_inti": materi.ALUR_INTI,
             "alur_tahap": materi.ALUR_TAHAP, "simbol_tahap": materi.SIMBOL_TAHAP,
             "ujian": {"tahap": materi.UJIAN_TAHAP, "qa": materi.UJIAN_QA, "tim": materi.UJIAN_TIM},
@@ -318,10 +318,14 @@ def buat_demo(out: Path, df: pd.DataFrame, ringkasan: dict, stat: pd.DataFrame, 
         "auc3": {"tb": s_tb, "normal": s_no},
         "config": {k: getattr(C, k) for k in dir(C) if k.isupper()},
         "kode": kode_sumber(),
-        "materi": materi_demo(ringkasan, json.loads(m["bobot"].to_json(orient="records"))),
+        "materi": materi_demo(ringkasan, json.loads(m["bobot"].to_json(orient="records")), out),
         "simulasi": simulasi_demo(),
         "tahap": ST.semua(df, m["model"], stat),
     }
+    return tulis_demo(out, D)
+
+
+def tulis_demo(out: Path, D: dict) -> Path:
     D = _bersih(D)
     js = json.dumps(D, ensure_ascii=False, allow_nan=False, separators=(",", ":"), default=lambda o: o.item() if hasattr(o, "item") else str(o))
     js = js.replace("</", "<\\/")
@@ -337,11 +341,29 @@ def buat_demo(out: Path, df: pd.DataFrame, ringkasan: dict, stat: pd.DataFrame, 
     return path
 
 
+def bangun_ulang(out: Path) -> Path:
+    """Tanpa dataset: pakai ulang data yang sudah tertanam di demo_paru.html (gambar, angka), segarkan teks materi.py dan
+    template, lalu tulis ulang. Dipakai bila hanya teks/tampilan yang berubah (python -m paru.demo --ulang)."""
+    import re
+    html = (out / "demo_paru.html").read_text(encoding="utf-8")
+    m_ = re.search(r'<script type="application/json" id="data">(.*?)</script>', html, re.S)
+    if not m_:
+        raise SystemExit("Data demo tidak ditemukan di demo_paru.html; jalankan tanpa --ulang (butuh dataset).")
+    D = json.loads(m_.group(1))   # "<\/" di dalam string JSON sah dan dibaca sebagai "</"
+    D["kode"] = kode_sumber()
+    D["materi"] = materi_demo(D["ringkasan"], D["bobot"], out)
+    return tulis_demo(out, D)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="hasil")
+    ap.add_argument("--ulang", action="store_true", help="tanpa dataset: pakai ulang data di demo_paru.html, segarkan teks & template")
     a = ap.parse_args()
     out = Path(a.out)
+    if a.ulang:
+        print(bangun_ulang(out))
+        return
     df = pd.read_csv(out / "semua_citra.csv")
     ringkasan = baca_json(out / "ringkasan.json")
     stat = pd.read_csv(out / "3_fitur" / "statistik_fitur_latih.csv")

@@ -401,9 +401,9 @@ k1.slider("Titik yang diperiksa: kolom x (dipakai semua tab untuk matriks dan hi
 k2.slider("baris y", 4, N - 5, key="px_y")
 X, Y = st.session_state["px_x"], st.session_state["px_y"]
 
-tabs = st.tabs(["0. Pipeline 14 tahap", "1. Pra-proses (Afif)", "2. Segmentasi Otsu (Ridlo)", "3. Fitur (Arya)",
-                "4. Keputusan LR (Wuli)", "5. Evaluasi AUC & akurasi (Bryan)", "Kelas & kondisi paru (Mia)", "📚 Belajar mendalam",
-                "🎓 Panduan ujian"])
+tabs = st.tabs(["0. Pipeline 14 tahap", "Data sebelum pra-proses (Mia)", "Kelas TB & Normal (Mia)", "1. Pra-proses (Afif)",
+                "2. Segmentasi Otsu (Ridlo)", "3. Fitur (Arya)", "4. Keputusan LR (Wuli)", "5. Evaluasi AUC & akurasi (Bryan)",
+                "📚 Belajar mendalam", "🎓 Panduan ujian"])
 from types import SimpleNamespace  # noqa: E402
 BL = belajar.konteks(A, r, model, THR, STAT, SKOR, R, P, X, Y,
                      SimpleNamespace(f=f, pc=pc, kotak=kotak, titik=titik, klik=klik_img, clahe_titik=clahe_titik, gauss_titik=gauss_titik),
@@ -1067,7 +1067,7 @@ with tabs[0]:
     kode("pipa")
 
 # ================================================================ 1. PRA-PROSES
-with tabs[1]:
+with tabs[3]:
     belajar.dasar_kotak([2, 3])   # dasar & rumus baku paling atas (isi sama dengan demo HTML)
     belajar.materi_tahap("afif", HASIL)   # data yang dipakai, kamus simbol, simulasi mini bergerak, ilustrasi (sama dengan demo)
     kunci([[f"{sq.shape[0]} → {N}", "resize: jumlah piksel tinggal ¼", ""], ["rata-rata 2×2", "bukan ambil 1 piksel (cegah aliasing)", ""],
@@ -1138,7 +1138,7 @@ with tabs[1]:
     kode("afif")
 
 # ================================================================ 2. SEGMENTASI
-with tabs[2]:
+with tabs[4]:
     belajar.dasar_kotak([4, 5, 6, 7, 8, 9, 10])   # dasar & rumus baku paling atas (isi sama dengan demo HTML)
     kunci([[f"t₂ = {o2['t']}", "batas gelap Otsu 2 rontgen ini", ""], ["kupas tepi", "buang gelap di luar dinding dada", ""],
            [f"{seg['n_komponen']['paru']} paru", "ditemukan (harus 2)", "ok" if seg["n_komponen"]["paru"] == 2 else "tb"], [pc(seg["luas_paru"]), "luas paru / citra", "nr"]])
@@ -1230,7 +1230,7 @@ with tabs[2]:
     kode("ridlo")
 
 # ================================================================ 3. FITUR
-with tabs[3]:
+with tabs[5]:
     belajar.dasar_kotak([11])   # dasar & rumus baku paling atas (isi sama dengan demo HTML)
     belajar.materi_tahap("arya", HASIL)   # data yang dipakai, kamus simbol, simulasi mini bergerak, ilustrasi (sama dengan demo)
     if not ada_paru:
@@ -1264,7 +1264,7 @@ with tabs[3]:
     kode("arya")
 
 # ================================================================ 4. KEPUTUSAN
-with tabs[4]:
+with tabs[6]:
     belajar.dasar_kotak([12])   # dasar & rumus baku paling atas (isi sama dengan demo HTML)
     belajar.materi_tahap("wuli", HASIL)   # data yang dipakai, kamus simbol, simulasi mini bergerak, ilustrasi (sama dengan demo)
     if P is None:
@@ -1330,7 +1330,7 @@ with tabs[4]:
     kode("wuli")
 
 # ================================================================ 5. EVALUASI
-with tabs[5]:
+with tabs[7]:
     belajar.dasar_kotak([13])   # dasar & rumus baku paling atas (isi sama dengan demo HTML)
     belajar.materi_tahap("bryan", HASIL)   # data yang dipakai, kamus simbol, simulasi mini bergerak, ilustrasi (sama dengan demo)
     kunci([[f(E["auc"]), "AUC data uji", "ok"], [pc(E["sensitivitas"]), "sensitivitas: TB tertangkap", "tb"], [pc(E["spesifisitas"]), "spesifisitas: Normal benar", "nr"],
@@ -1362,10 +1362,47 @@ with tabs[5]:
     st.caption("Hanya NLM yang punya TB dan Normal sekaligus. AUC NLM yang hampir sama dengan AUC semua → model memang melihat paru.")
     kode("bryan")
 
-# ================================================================ KELAS
-with tabs[6]:
+# ================================================================ DATA & KELAS (sebelum pra-proses Afif; teks: materi.data_kelas, sama dengan demo)
+@st.cache_data
+def data_kelas(hasil: str) -> dict:
+    return materi.data_kelas(hasil)
+
+
+def tampil_dk(bagian_: str) -> None:
+    """Setiap seksi: pengantar + tabel, lalu kartu per butir (apa, angka di dataset ini, kenapa penting, akibatnya)."""
+    try:
+        isi = data_kelas(str(HASIL))[bagian_]
+    except Exception as exc:  # noqa: BLE001
+        st.info(f"Materi data & kelas belum bisa dibaca dari {HASIL}: {exc}")
+        return
+    for sec in isi:
+        warna = {"tb": "🩷 ", "normal": "💙 "}.get(sec.get("warna"), "")
+        st.markdown(f"### {warna}{sec['judul']}")
+        if sec.get("pengantar"):
+            st.markdown(sec["pengantar"], unsafe_allow_html=True)
+        if sec.get("tabel"):
+            st.dataframe(pd.DataFrame(sec["tabel"]["isi"], columns=sec["tabel"]["kolom"]), hide_index=True, width="stretch")
+        kol = st.columns(min(3, len(sec["kartu"]))) if sec["kartu"] else []
+        for j, k_ in enumerate(sec["kartu"]):
+            with kol[j % len(kol)].container(border=True):
+                st.markdown(f"**{k_['judul']}**  \n<span style='opacity:.7'>{k_['ringkas']}</span>", unsafe_allow_html=True)
+                for a_, b_ in k_["baris"]:
+                    st.markdown(f"<b>{a_}</b>: {b_}", unsafe_allow_html=True)
+                if k_.get("tabel"):
+                    st.dataframe(pd.DataFrame(k_["tabel"]["isi"], columns=k_["tabel"]["kolom"]), hide_index=True, width="stretch")
+
+
+with tabs[1]:
+    st.markdown("#### Data sebelum pra-proses: setiap butir dijelaskan sendiri")
+    st.caption("Apa persisnya yang diterima Afif: dataset, label, setiap sumber rumah sakit, bentuk file (format, bit, ukuran, kanal), "
+               "pembersihan oleh Mia, pembagian latih/uji, dan setiap kolom file catatan Mia.")
     belajar.dasar_kotak([1])   # dasar & rumus baku paling atas (isi sama dengan demo HTML)
+    tampil_dk("data")
     belajar.materi_tahap("mia", HASIL)   # data yang dipakai, kamus simbol, simulasi mini bergerak, ilustrasi (sama dengan demo)
+    kode("mia")
+
+with tabs[2]:
+    st.markdown("#### Kelas TB dan Normal: setiap kelas dan setiap tanda dijelaskan sendiri")
     sp = {f"{rw['bagian']}{rw['kelas']}": rw["n"] for rw in D0["split"]}
     q = {rw["kelas"]: rw for rw in R["tahap2"] if rw["sumber"] == "SEMUA"}
     src = {}
@@ -1387,16 +1424,16 @@ with tabs[6]:
     st.dataframe(pd.DataFrame([{"fitur": k, "arti": arti_fitur(k), "median TB": round(STT.loc[k, "TB_median"], 3), "median Normal": round(STT.loc[k, "Normal_median"], 3),
                                 "AUC 1 fitur": round(STT.loc[k, "auc_satu_fitur"], 2)} for k in fs]), hide_index=True, width="stretch")
     st.caption("Label diambil dari folder dataset (Tuberculosis → y = 1, Normal → y = 0). Program belajar meniru label itu dari 12 angka.")
-    kode("mia")
+    tampil_dk("kelas")
 
 # ================================================================ BELAJAR MENDALAM (belajar.py)
-with tabs[7]:
+with tabs[8]:
     belajar.tampilkan(A, r, model, THR, STAT, SKOR, R, P, X, Y,
                       SimpleNamespace(f=f, pc=pc, kotak=kotak, titik=titik, klik=klik_img, clahe_titik=clahe_titik, gauss_titik=gauss_titik),
                       nama, bagian, HASIL, ROOT)
 
 # ================================================================ PANDUAN UJIAN (isi sama dengan tab 'Panduan ujian' di demo HTML)
-with tabs[8]:
+with tabs[9]:
     st.markdown("Satu baris per tahap: siapa yang menjelaskan, bukti visual mana yang ditunjukkan, dan apa tujuan teknisnya.")
     st.dataframe(pd.DataFrame(materi.UJIAN_TAHAP, columns=["tahap", "pemilik", "bukti visual (demo HTML)", "tujuan teknis"]),
                  hide_index=True, width="stretch")
