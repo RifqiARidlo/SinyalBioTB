@@ -29,6 +29,7 @@ Otsu dan masking, kamus simbol, animasi masking 14 adegan, ilustrasi semua langk
 rontgen mini 28×28 per piksel (bisa diputar bergerak piksel demi piksel), masking lengkap M1–M8, dan panduan ujian.
 Tahap Mia, Afif, Arya, Wuli, dan Bryan juga punya alur data, kamus simbol, simulasi hitung tangan bergerak dengan data mini,
 dan ilustrasi semua langkah, serta video per orang. Setiap tahap dan langkah menjelaskan kenapa dilakukan dan data apa yang dihitung.
+Sebelum tahap Afif ada tab **Data** (setiap butir data sebelum pra-proses) dan tab **Kelas** (TB & Normal, setiap tanda dijelaskan sendiri).
 Di aplikasi, gambar bisa diklik untuk memilih titik piksel yang diperiksa (sama seperti demo).
 
 Dataset: [TB Chest Radiography Database](https://www.kaggle.com/datasets/tawsifurrahman/tuberculosis-tb-chest-xray-dataset), ekstrak ke folder `TB_Chest_Radiography_Database/`. Folder `hasil/` sudah berisi model dan demo, jadi aplikasi bisa dicoba tanpa dataset (unggah rontgen sendiri).

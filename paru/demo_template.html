@@ -263,7 +263,7 @@ pre.code { font-family: var(--f-mono); font-size: .78rem; line-height: 1.55; bac
     <h1>TBChestXray <span class="g">· demo semua tahap</span></h1>
     <p class="sub">Satu rontgen diikuti dari file mentah sampai keputusan TB atau Normal. Setiap tahap punya tombol, matriks piksel, dan rumus yang dihitung ulang di halaman ini dengan angka yang sama dengan program Python.</p>
     <div class="toolbar">
-      <button id="btnInfo" type="button">Info dataset</button>
+      <button id="btnInfo" type="button">Data (sebelum pra-proses)</button>
       <button id="btnKelas" type="button">Kelas &amp; kondisi paru</button>
       <span class="small" style="color:#9fb2c0">Contoh rontgen (data uji):</span>
       <div class="seg" role="group" aria-label="Pilih contoh">
@@ -437,12 +437,12 @@ function renderHeader() {
   $("#sampleInfo").textContent = `${s.file} · ${s.sumber} · skor ${fmt(s.prediksi.p, 3)} → ${s.prediksi.keputusan}`;
   $("#s0").classList.toggle("on", state.si === 0); $("#s1").classList.toggle("on", state.si === 1);
 }
-function renderInfo() {
+function infoHTML() {
   const sp = {}; D0.split.forEach((r) => sp[r.bagian + r.kelas] = r.n);
   const src = {}; D0.sumber.forEach((r) => { (src[r.sumber] ||= {})[r.kelas] = r.n; });
   const uk = D0.ukuran.map((r) => `${r.lebar}×${r.tinggi} px (${int(r.n)})`).join(", ");
   const kn = Object.entries(D0.kanal).map(([k, v]) => `${k} kanal: ${int(v)}`).join(", ");
-  $("#infoBody").innerHTML = `
+  return `
   <div class="grid3">
     <div><div class="big num">${int(D0.n_file)}</div><div class="muted small">file rontgen PNG</div></div>
     <div><div class="big num" style="color:var(--tb)">${int(D0.n_tb_file)}</div><div class="muted small">kelas TB (Tuberculosis)</div></div>
@@ -465,7 +465,7 @@ function renderInfo() {
 
 /* ---------------- tab ---------------- */
 const TABS = [
-  ["pipa", "Pipeline", "1 gambar & semua"], ["mia", "Mia", "0 · Data"], ["afif", "Afif", "1 · Pra-proses"], ["ridlo", "Ridlo", "2 · Segmentasi"],
+  ["pipa", "Pipeline", "1 gambar & semua"], ["mia", "Mia", "0 · Data"], ["data", "Data", "sebelum pra-proses"], ["kelas", "Kelas", "TB & Normal"], ["afif", "Afif", "1 · Pra-proses"], ["ridlo", "Ridlo", "2 · Segmentasi"],
   ["arya", "Arya", "3 · Fitur"], ["wuli", "Wuli", "4 · Latih model"], ["bryan", "Bryan", "5 · Evaluasi"],
   ["ujian", "Panduan Ujian", "tanya-jawab"], ["dok", "Cara pakai", "file & program"]];
 function renderTabs() {
@@ -1585,7 +1585,7 @@ selang 95% (bootstrap): ${pct(ci.spesifisitas[0])} – ${pct(ci.spesifisitas[1])
       <p class="small muted">Salinan citra uji ada di folder data_uji_holdout\\TB dan \\Normal untuk dicoba di aplikasi (menu 2).</p>` + keBryan);
   }
 }
-function kelasDlg() {
+function kelasHTML() {
   const sp = {}; D0.split.forEach((r) => sp[r.bagian + r.kelas] = r.n);
   const q = Object.fromEntries(R.tahap2.filter((r) => r.sumber === "SEMUA").map((r) => [r.kelas, r]));
   const src = {}; D0.sumber.forEach((r) => { (src[r.sumber] ||= {})[r.kelas] = r.n; });
@@ -1597,13 +1597,48 @@ function kelasDlg() {
     <dt>Sumber</dt><dd>${Object.entries(src).filter(([, v]) => v[kls]).map(([k2, v]) => esc(k2) + " " + int(v[kls])).join(", ")}</dd><dt>Segmentasi berhasil</dt><dd>${fmt(q[kls].persen_berhasil, 1)}%</dd></dl>
     <div class="small"><b>Kondisi paru yang terlihat:</b></div><ul class="small" style="margin:0;padding-left:1.2em;display:grid;gap:2px">${ciri.map((c2) => `<li>${c2}</li>`).join("")}</ul></div>`;
   const fs = ["kanan_median", "kiri_median", "kanan_glcm_homogen", "kanan_kasar_lokal", "kanan_luas", "asim_median"].filter((f) => st[f]);
-  openDlg("Kelas dan kondisi paru", `<div class="grid2">` +
+  return [`<div class="grid2">` +
     col("TB", iT, "--tb", 1, ["Bercak putih berawan (infiltrat, konsolidasi), paling sering di bagian atas paru", "Kavitas: lubang gelap berdinding tebal di dalam bercak", "Fibrosis: jaringan parut menarik paru sehingga mengecil", "Efusi pleura: cairan menutup sudut bawah paru (putih)", "Sering hanya satu sisi, jadi kanan dan kiri tidak simetris"]) +
     col("Normal", iN, "--normal", 0, ["Paru gelap merata karena berisi udara", "Hanya garis halus pembuluh darah dan bayangan iga", "Kanan dan kiri hampir simetris (kiri sedikit lebih kecil karena jantung)", "Sudut bawah samping paru tajam, tidak tertutup cairan"]) + `</div>
     <div class="card"><h3>Kondisi itu terlihat di angka (median data latih)</h3><div class="scroll"><table><tr><th class="l">Fitur</th><th class="l">Arti</th><th>TB</th><th>Normal</th><th>AUC 1 fitur</th></tr>
     ${fs.map((f) => `<tr><td class="l mono small">${f}</td><td class="l small">${esc(st[f].arti)}</td><td style="color:var(--tb)"><b>${fmt(st[f].TB_median, 3)}</b></td><td style="color:var(--normal)"><b>${fmt(st[f].Normal_median, 3)}</b></td><td>${fmt(st[f].auc_satu_fitur, 2)}</td></tr>`).join("")}</table></div>
     <p class="small muted">Label diambil dari folder dataset (Tuberculosis → y = 1, Normal → y = 0). Program tidak menentukan label sendiri; ia belajar meniru label itu dari 12 angka.</p></div>`,
-    () => { paint($("#kdTB"), S(iT).A, S(iT).W0, S(iT).H0); paint($("#kdNormal"), S(iN).A, S(iN).W0, S(iN).H0); });
+    () => { paint($("#kdTB"), S(iT).A, S(iT).W0, S(iT).H0); paint($("#kdNormal"), S(iN).A, S(iN).W0, S(iN).H0); }];
+}
+
+/* ======================= DATA & KELAS (sebelum pra-proses Afif; teks: materi.data_kelas, sama dengan aplikasi) ======================= */
+function dkTabel(t) {
+  if (!t) return "";
+  return `<div class="scroll"><table><tr>${t.kolom.map((c) => `<th class="l">${esc(c)}</th>`).join("")}</tr>
+  ${t.isi.map((r) => `<tr>${r.map((v, i) => `<td class="l${i ? "" : " mono small"}">${esc(v)}</td>`).join("")}</tr>`).join("")}</table></div>`;
+}
+function dkSeksi(sec) {
+  const w = sec.warna === "tb" ? "--tb" : sec.warna === "normal" ? "--normal" : "";
+  const kartu = sec.kartu.map((k) => `<div class="card"${w ? ` style="border-top:4px solid var(${w})"` : ""}><h3>${esc(k.judul)}</h3>
+    ${k.ringkas ? `<div class="small muted">${esc(k.ringkas)}</div>` : ""}
+    ${k.baris.length ? `<dl class="kv">${k.baris.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${b}</dd>`).join("")}</dl>` : ""}${dkTabel(k.tabel)}</div>`).join("");
+  return `<div class="card"${w ? ` style="border-top:4px solid var(${w})"` : ""}><h3>${esc(sec.judul)}</h3>${sec.pengantar ? `<p>${sec.pengantar}</p>` : ""}${dkTabel(sec.tabel)}</div>
+  ${kartu ? `<div class="grid2">${kartu}</div>` : ""}`;
+}
+function dkIsi(k) {
+  const X = D.materi && D.materi.data_kelas;
+  return X ? X[k].map(dkSeksi).join("") : '<p class="muted">Materi data & kelas belum dibuat. Jalankan: python -m paru.demo --ulang</p>';
+}
+function renderData(el) {
+  el.innerHTML = head("Data sebelum pra-proses: setiap butir dijelaskan sendiri", "paru/tahap0_data.py → paru/tahap1_praproses.py · Mia → Afif",
+    "Apa persisnya yang diterima Afif: dataset, label, setiap sumber rumah sakit, bentuk file (format, bit, ukuran, kanal), pembersihan, pembagian, dan setiap kolom catatan Mia.") +
+    `<div class="card"><h3>Ringkasan dataset</h3>${infoHTML()}</div>` + dkIsi("data") +
+    `<div class="row"><button type="button" class="on" data-go="kelas">Lanjut: kelas TB & Normal →</button><button type="button" data-go="afif">Lanjut ke pra-proses Afif →</button></div>`;
+  el.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => goTab(b.dataset.go));
+}
+function renderKelas(el) {
+  const [html, after] = kelasHTML();
+  el.innerHTML = head("Kelas TB dan Normal: setiap kelas dan setiap tanda dijelaskan sendiri", "label dari nama folder · Mia",
+    "Apa arti label 1 dan 0, jumlah setiap kelas di setiap tahap, setiap tanda TB di rontgen, setiap bagian anatomi paru normal, dan bedanya dalam angka.") +
+    html + dkIsi("kelas") +
+    `<div class="row"><button type="button" class="on" data-go="afif">Lanjut ke pra-proses Afif →</button></div>`;
+  el.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => goTab(b.dataset.go));
+  after();
 }
 
 /* ======================= KODE PYTHON ======================= */
@@ -1970,7 +2005,7 @@ log-loss = −[y·ln p + (1−y)·ln(1−p)] = <b>${fmt(ll, 3)}</b>  (makin keci
 }
 
 /* ---------------- render ---------------- */
-const RENDER0 = { pipa: renderPipa, mia: renderMia, afif: renderAfif, ridlo: renderRidlo, arya: renderArya, wuli: renderWuli, bryan: renderBryan, ujian: renderUjian, dok: renderDok };
+const RENDER0 = { pipa: renderPipa, mia: renderMia, data: renderData, kelas: renderKelas, afif: renderAfif, ridlo: renderRidlo, arya: renderArya, wuli: renderWuli, bryan: renderBryan, ujian: renderUjian, dok: renderDok };
 const RENDER = Object.fromEntries(Object.entries(RENDER0).map(([k, f]) => [k, (el) => { f(el); pasangDasar(el, k); pasangTahap(el, k); if (k === "wuli") el.querySelector("#wLebihIsi").append(...el.querySelectorAll(".card.dasar, .tahapblok")); renderTex(el); }]));
 function render() {
   renderHeader(); renderTabs();
@@ -1980,8 +2015,8 @@ function render() {
 }
 function pickSample(i) { if (state.si === i) return; stopPlay(); state.si = i; state.px = null; state.t = null; render(); }
 $("#s0").onclick = () => pickSample(0); $("#s1").onclick = () => pickSample(1);
-$("#btnInfo").onclick = () => { renderInfo(); $("#infoTitle").textContent = "Info dataset"; $("#infoBox").hidden = false; $("#infoClose").focus(); };
-$("#btnKelas").onclick = kelasDlg;
+$("#btnInfo").onclick = () => goTab("data");
+$("#btnKelas").onclick = () => goTab("kelas");
 $("#infoBody").addEventListener("click", (e) => { const g = e.target.closest("[data-go]"); if (g) goTab(g.dataset.go); });
 $("#infoClose").onclick = () => { $("#infoBox").hidden = true; };
 $("#infoBox").addEventListener("click", (e) => { if (e.target.id === "infoBox") $("#infoBox").hidden = true; });

@@ -27,7 +27,10 @@ Kedua pintu masuk berisi penjelasan yang **sama** (satu sumber teks: `materi.py`
 | 🎯 Kenapa tahap ini dilakukan + kenapa setiap langkah + 📥 data yang dihitung (masuk → hitung → keluar), untuk keenam orang termasuk Ridlo | di setiap simulasi | di setiap simulasi |
 | 🎬 Video simulasi per orang (Mia, Afif, Arya, Wuli, Bryan; ±2–3 menit: kartu 'kenapa tahap ini', lalu tiap langkah dengan kenapa, data, rumus, animasi) + poster semua langkah | tab tiap orang (video dari `hasil\video\`) | tab yang sama: putar file atau tombol "Buat video MP4" |
 | 🖱️ Klik gambar = pilih titik piksel yang diperiksa | tab Pipeline (klik gambar) | semua gambar bertanda kotak merah muda di tab 0–5: klik → slider x, y ikut pindah |
+| 🗂️ **Data sebelum pra-proses** (dataset, label, setiap sumber NLM/Belarus/RSNA, format PNG, 8 bit, ukuran, kanal, kembar & salinan dibuang, latih/uji, setiap kolom CSV Mia, serah terima ke Afif) dan **Kelas TB & Normal** (arti label 1/0, jumlah per tahap, bobot kelas, 8 tanda TB dan 7 bagian anatomi normal masing-masing dijelaskan sendiri, 12 fitur TB vs Normal, jebakan); teks dari `materi.data_kelas` | tab Data, tab Kelas (sebelum Afif; tombol di atas juga membuka tab ini) | tab Data sebelum pra-proses, tab Kelas TB & Normal (sebelum tab 1 Afif) |
 | 🎓 Panduan ujian (tanya-jawab per orang) | tab Panduan Ujian | tab 🎓 Panduan ujian |
+
+**Demo tanpa dataset**: bila hanya teks/tampilan yang berubah, `python -m paru.demo --ulang` membangun ulang `hasil\demo_paru.html` dari data yang sudah tertanam di dalamnya (gambar & angka tetap).
 
 **Video + poster**: menu 6 membuat `hasil\video\masking_<nama>.mp4` (±70 detik, 14 adegan) dan `ilustrasi_masking_<nama>.png` (semua langkah dalam 1 gambar) untuk 2 contoh demo; bisa diputar di PowerPoint.
 Menu 6 juga membuat `hasil\video\simulasi_<mia|afif|arya|wuli|bryan>.mp4` dan `ilustrasi_simulasi_<...>.png` (`python alat\buat_video_tahap.py`, bisa `--tahap afif`). Semua video bisa diputar di PowerPoint,
