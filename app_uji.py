@@ -1025,6 +1025,9 @@ with tabs[0]:
             if T["bin_a"] == T["bin_b"]:
                 m3.caption("selisih output − input")
                 m3.table(matriks(b.astype(int) - aa.astype(int), cx, cy, 7, selisih=True))
+        if T["who"] == "Ridlo":   # tambahan Ridlo: tahap 5–9 dirinci per langkah M (Otsu 1, M1 … M8), sama dengan tab Ridlo
+            import pipa_ridlo
+            pipa_ridlo.tampilkan_st(i_t + 1, pre, seg, X, Y, klik_img, titik, kotak, legenda)
     elif i_t < len(TAHAP) + len(TAHAP_ARYA):
         if not ada_paru:
             st.subheader(f"Tahap {pil} (Arya)")

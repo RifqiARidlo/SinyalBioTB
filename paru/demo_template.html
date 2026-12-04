@@ -1755,6 +1755,130 @@ piksel bernilai 1: ${int(sA.sum)} → ${int(sO.sum)}</div>`;
   };
   $("#pHit").onclick = () => { showHit = !showHit; $("#pHit").classList.toggle("on", showHit); draw(); };
   clickable($("#pIn"), A.w, draw); clickable($("#pOut"), O.w, draw); draw();
+  if (st.who === "Ridlo") pipaRidlo(s, i + 1, body, draw);   // tambahan Ridlo: rincian per langkah M seperti tab Ridlo
+}
+/* ---- tambahan Ridlo: tahap 5–9 dirinci per langkah M (Otsu 1, M1 … M8) seperti tab Ridlo (pipa_ridlo.py; sama dengan aplikasi) ---- */
+const PR_AB = { "Otsu 1": ["HL", "mu1"], M1: ["HL", "tubuh"], M2: ["tubuh", "K"], "Otsu 2": ["HLK", "mu2"], M3: ["HL", "G"], M4: ["G", "D"],
+  M5a: ["D", "E"], M5b: ["E", "Ek"], M5c: ["Ek", "Ak"], M6: ["Ak", "S"], M7: ["S", "dua"], M8: ["dua", "paru"] };
+function prMask(s) {
+  if (s.PRM) return s.PRM;
+  const A = AN(s), MK = s.MK, n = N * N, [x0, x1, y0, y1] = s.toraks.kotak, P = s.pipa_ridlo;
+  const m = (f) => { const a = new Uint8Array(n); for (let i = 0; i < n; i++) a[i] = f(i) ? 1 : 0; return a; };
+  const K = m((i) => { const x = i % N, y = i / N | 0; return x >= x0 && x <= x1 && y >= y0 && y <= y1; });
+  const mu = (j, t, kotakSaja) => { const a = new Uint8Array(n); for (let i = 0; i < n; i++) a[i] = kotakSaja && !K[i] ? 0 : Math.round(P.mu[j][s.HL[i] <= t ? 0 : 1]); return a; };
+  return s.PRM = { HL: s.HL, HLK: s.HL.map((v, i) => K[i] ? v : 0), K, mu1: mu(0, s.otsu1.t, false), mu2: mu(1, s.otsu2.t, true),
+    tubuh: m((i) => MK[i] & 1), G: m((i) => MK[i] & 2), D: m((i) => (MK[i] & 2) && !(A.bits[i] & 1)), E: m((i) => A.bits[i] & 2), T: m((i) => A.bits[i] & 4),
+    Ek: m((i) => (A.bits[i] & 2) && !(A.bits[i] & 24)), Ak: m((i) => MK[i] & 8), S: m((i) => MK[i] & 16), dua: m((i) => MK[i] & 32), paru: m((i) => MK[i] & 192) };
+}
+function prCakram(arr, se, x, y, luar) {
+  const r = (se.length - 1) / 2; let s1 = 0, nn = 0;
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    if (!se[dy + r][dx + r]) continue; nn++;
+    const yy = y + dy, xx = x + dx; s1 += (yy < 0 || yy >= N || xx < 0 || xx >= N) ? luar : arr[yy * N + xx];
+  }
+  return [s1, nn];
+}
+function prDil6(s) {   // dilasi A dengan cakram r6 (langkah pertama closing M6)
+  const M = prMask(s); if (M.dil6) return M.dil6;
+  const se = s.pipa_ridlo.cakram6, d = new Uint8Array(N * N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) d[y * N + x] = prCakram(M.Ak, se, x, y, 0)[0] > 0 ? 1 : 0;
+  return M.dil6 = d;
+}
+function prKomp(s, arr, x, y) {   // potongan terhubung 8 tetangga yang berisi (x, y)
+  const T = prMask(s).T, seen = new Uint8Array(N * N), st = [y * N + x]; seen[st[0]] = 1;
+  let luas = 0, sx = 0, sy = 0, kt = 0;
+  while (st.length) {
+    const i = st.pop(), xx = i % N, yy = i / N | 0; luas++; sx += xx; sy += yy; if (T[i]) kt++;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const a = xx + dx, b = yy + dy; if (a < 0 || b < 0 || a >= N || b >= N) continue; const j = b * N + a; if (!seen[j] && arr[j]) { seen[j] = 1; st.push(j); } }
+  }
+  return { luas, cx: sx / luas, cy: sy / luas, kontak: kt };
+}
+function prTitik(s, k, x, y) {
+  const M = prMask(s), P = s.pipa_ridlo, C = D.config, i = y * N + x, v = s.HL[i], ik = M.K[i], mid = s.toraks.garis_tengah, t1 = s.otsu1.t, t2 = s.otsu2.t;
+  const [x0, x1, y0, y1] = s.toraks.kotak, gt = (c) => c ? "&gt;" : "≤";
+  const h = `titik (x=${x}, y=${y}): I = ${v}, ${ik ? "di dalam" : "di luar"} kotak K\n`;
+  if (k === "Otsu 1" || k === "Otsu 2") {
+    const j = k === "Otsu 1" ? 0 : 1, t = j ? t2 : t1;
+    if (j && !ik) return h + "di luar K → tidak ikut histogram Otsu 2 (hitam di gambar sesudah)";
+    const c = v <= t ? 0 : 1, mu = P.mu[j][c];
+    return h + `${v} ${gt(c)} ${t} → kelas ${c} → diganti μ${c ? "₁" : "₀"} = ${fmt(mu, 2)} → <b>${Math.round(mu)}</b>`;
+  }
+  if (k === "M1") return h + `[${v} &gt; ${t1}] = ${+(v > t1)} → m₁ = <b>${M.tubuh[i]}</b>`;
+  if (k === "M2") {
+    const px = s.toraks.profil_kolom[x], py = s.toraks.profil_baris[y], tau = C.PROFILE_THRESHOLD;
+    return h + `m₁ = ${M.tubuh[i]};  P_x(${x}) = ${fmt(px, 3)} ${gt(px > tau)} τ;  P_y(${y}) = ${fmt(py, 3)} ${gt(py > tau)} τ\nx di ${x0}–${x1} dan y di ${y0}–${y1}? → K = <b>${ik}</b>;  sisi garis tengah: x ${x < mid ? "&lt;" : "≥"} ${mid}`;
+  }
+  if (k === "M3") return h + `[${v} ≤ ${t2}] = ${+(v <= t2)} ∧ K = ${ik} → G = <b>${M.G[i]}</b>`;
+  if (k === "M4") {
+    const w = AN(s).waktu[i];
+    if (!M.G[i]) return h + "G = 0 → bukan gelap, tidak ikut dikupas; D = <b>0</b>";
+    if (w) return h + `G = 1 dan lintasan gelap lurus dari tepi kotak sampai sini (langkah ke-${w}) → luar = 1 → D = <b>0</b> (dikupas)`;
+    return h + "G = 1, tetapi dari keempat tepi lintasannya terhalang piksel terang (atau &gt; L_max dari atas/bawah) → luar = 0 → D = <b>1</b>";
+  }
+  if (k === "M5a") { const [s1, nn] = prCakram(M.D, P.cakram3, x, y, 1); return h + `D = ${M.D[i]}; cakram r${C.ERODE_RADIUS} berisi ${nn} piksel, yang D = 1: ${s1}, yang 0: ${nn - s1}\nE = 1 hanya bila semuanya 1 → E = <b>${M.E[i]}</b>`; }
+  if (k === "M5b") {
+    if (!M.E[i]) return h + "E = 0 → bukan bagian potongan mana pun";
+    const q = prKomp(s, M.E, x, y), b = C.AIR_CONTACT_RATIO * Math.sqrt(q.luas);
+    const kep = q.luas < 20 ? "bintik (&lt; 20 px) → dibuang" : q.kontak > b ? "udara luar → dibuang" : "kandidat paru → tetap";
+    return h + `potongan yang diklik: luas = ${int(q.luas)}, kontak T = ${int(q.kontak)}, batas = ${fmt(C.AIR_CONTACT_RATIO, 1)}·√${int(q.luas)} = ${fmt(b, 1)}\n${int(q.kontak)} ${gt(q.kontak > b)} ${fmt(b, 1)} → <b>${kep}</b>`;
+  }
+  if (k === "M5c") { const [s1, nn] = prCakram(M.Ek, P.cakram3, x, y, 0); return h + `kandidat di cakram r${C.ERODE_RADIUS}: ${s1} dari ${nn} → dilasi = ${+(s1 > 0)};  D = ${M.D[i]}\nA = ${+(s1 > 0)} ∧ ${M.D[i]} = <b>${M.Ak[i]}</b>`; }
+  if (k === "M6") {
+    const [s1, nn] = prCakram(M.Ak, P.cakram6, x, y, 0), [s2] = prCakram(prDil6(s), P.cakram6, x, y, 1);
+    return h + `A = ${M.Ak[i]};  dilasi: A = 1 di cakram r${C.CLOSE_RADIUS}: ${s1} dari ${nn} → ${+(s1 > 0)}\nerosi: hasil dilasi = 1 di cakram: ${s2} dari ${nn} → ${+(s2 === nn)};  ∧ K = ${ik} → S = <b>${M.S[i]}</b>`;
+  }
+  if (k === "M7") {
+    if (!M.S[i]) return h + "S = 0 → bukan potongan";
+    const q = prKomp(s, M.S, x, y), lmin = C.MIN_LUNG_FRACTION * N * N, okY = q.cy >= C.LUNG_Y_RANGE[0] * N && q.cy <= C.LUNG_Y_RANGE[1] * N, sisi = q.cx < mid ? "kanan" : "kiri";
+    return h + `potongan yang diklik: luas ${int(q.luas)} ${q.luas >= lmin ? "≥" : "&lt;"} ${int(lmin)};  pusat y = ${fmt(q.cy, 1)} (${okY ? "di" : "di luar"} 15–85%);  pusat x = ${fmt(q.cx, 1)} ${q.cx < mid ? "&lt;" : "≥"} ${mid} → sisi ${sisi} pasien\n→ <b>${M.dua[i] ? "DIPILIH (terbesar di sisinya)" : "dibuang"}</b>`;
+  }
+  const p = M.paru[i], d = M.dua[i], sisi = (s.MK[i] & 64) ? "kanan" : (s.MK[i] & 128) ? "kiri" : "";
+  return h + (p && !d ? `lubang terkurung di paru ${sisi} → diisi <b>1</b>` : p ? `sudah 1 (paru ${sisi}) → tetap <b>1</b>` : "0 dan tersambung ke tepi citra (bukan lubang) → tetap <b>0</b>");
+}
+function pipaRidlo(s, no, body, drawUtama) {
+  const P = s.pipa_ridlo; if (!P || !P.peta[no] || !s.animasi) return;
+  const ks = P.peta[no], M = prMask(s);
+  const tab = (T) => !T ? "" : `<p class="small muted" style="margin:0">${esc(T.judul)}</p><div class="scroll"><table><tr>${T.kolom.map((k) => `<th>${esc(k)}</th>`).join("")}</tr>${T.baris.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table></div>`;
+  const LEG = { abu: [["box", "rgb(232,64,127)", "naik (lebih terang)"], ["box", "rgb(47,107,240)", "turun (lebih gelap)"], ["box", "#222", "sama"]],
+    "abu-biner": [["box", "rgb(232,64,127)", "piksel yang menjadi 1"]],
+    biner: [["box", "#d8dbe8", "tetap 1"], ["box", "rgb(232,64,127)", "dibuang (1 → 0)"], ["box", "rgb(47,107,240)", "ditambah (0 → 1)"]] };
+  const LR = leg([["box", "rgb(80,80,235)", "paru kanan pasien"], ["box", "rgb(235,140,50)", "paru kiri pasien"]]);
+  const peta = `<details><summary class="small">Peta tahap Pipeline ↔ langkah tab Ridlo (semua)</summary><div class="scroll"><table><tr><th class="l">tahap Pipeline</th><th class="l">langkah tab Ridlo</th><th class="l">segmentasi()</th></tr>${Object.keys(P.peta).map((n) => `<tr${+n === no ? ' style="font-weight:700"' : ""}><td class="l">${n} · ${esc(P.nama[n])}</td><td class="l">${P.peta[n].map((k) => `${P.langkah[k].sub} ${esc(k)}`).join(" → ")}</td><td class="l small">${esc(P.kode_py[n])}</td></tr>`).join("")}</table></div></details>`;
+  body.insertAdjacentHTML("beforeend", `<div class="card" id="prCard"><h3>🔍 Tahap ${no} dirinci menjadi langkah tab Ridlo: ${ks.map(esc).join(" → ")}</h3>
+    <p class="small">Tab Pipeline meringkas segmentasi menjadi 5 tahap (5–9); tab Ridlo, animasi, dan buku hitung memakai 12 langkah. Isinya sama, hanya dikelompokkan: tahap ${no} "${esc(P.nama[no])}" = <b>${ks.map(esc).join(" + ")}</b> (paru/tahap2_segmentasi.py: segmentasi() ${esc(P.kode_py[no])}). Setiap langkah: SEBELUM → SESUDAH → PERUBAHAN, angka rontgen ini, dan hitungan di titik yang diklik.</p>${peta}
+    ${ks.map((k, j) => { const T = P.langkah[k]; return `<details open class="bukuR"><summary><b>${T.sub} · ${esc(T.judul)}</b></summary><div style="display:grid;gap:8px;margin-top:8px">
+      <div class="sp-why"><b>🎯 Kenapa langkah ini?</b> ${esc(T.kenapa)}</div><div class="sp-data"><b>📥 Data yang dihitung:</b> ${esc(T.data)}</div>
+      <div class="grid3">${film(`pr${j}a`, "SEBELUM · " + esc(T.lab_a))}${film(`pr${j}b`, "SESUDAH · " + esc(T.lab_b), "", (k === "M7" || k === "M8") ? LR : "")}${film(`pr${j}c`, "PERUBAHAN", "", leg(LEG[T.jenis]))}</div>
+      <div class="math" id="pr${j}n"></div>
+      <div class="grid2"><div style="display:grid;gap:6px;align-content:start"><div><b class="small">📏 Aturan</b><ol class="small" style="margin:4px 0 0 18px;padding:0">${T.aturan.map((t) => `<li>${esc(t)}</li>`).join("")}</ol></div>
+        <div><b class="small">📍 Hitungan di titik yang diklik</b><div class="math" id="pr${j}t"></div></div></div>
+        <div><b class="small">🧮 Angka rontgen ini</b><div class="math">${esc(T.hitung)}</div></div></div>${tab(T.tabel)}</div></details>`; }).join("")}</div>`);
+  const kanKir = (b) => (i) => !b[i] ? null : (s.MK[i] & 64) ? [80, 80, 235, .85] : (s.MK[i] & 128) ? [235, 140, 50, .85] : null;
+  const isi = () => ks.forEach((k, j) => {
+    const T = P.langkah[k], [ka, kb] = PR_AB[k], A = M[ka], B = M[kb], jn = T.jenis, kotakOn = !["Otsu 1", "M1"].includes(k);
+    const bin = (a) => a.map((v) => v * 255), akhir = (ctx) => { if (kotakOn) boxLine(ctx, s); marker(ctx, 1, 8); };
+    akhir(paint($(`#pr${j}a`), jn === "biner" ? bin(A) : A, N, N));
+    akhir(paint($(`#pr${j}b`), jn === "abu" ? B : bin(B), N, N, (k === "M7" || k === "M8") ? kanKir(B) : null));
+    let cv = $(`#pr${j}c`), txt = "";
+    if (jn === "abu") {
+      const u = (a) => new Set(kotakOn ? a.filter((_, i) => M.K[i]) : a).size; let ch = 0;
+      akhir(paint(cv, new Uint8Array(N * N).fill(30), N, N, (i) => { const d = B[i] - A[i]; if (d) ch++; return d > 0 ? [232, 64, 127, Math.min(1, Math.max(.25, d / 40))] : d < 0 ? [47, 107, 240, Math.min(1, Math.max(.25, -d / 40))] : null; }));
+      txt = `banyak nilai berbeda${kotakOn ? " (di dalam K)" : ""}: ${u(A)} → ${u(B)};  piksel berubah: ${int(ch)}`;
+    } else if (jn === "abu-biner") {
+      akhir(paint(cv, s.HL, N, N, (i) => B[i] ? [232, 64, 127, .5] : null));
+      let n1 = 0; for (const v of B) n1 += v; txt = `0–255 → 0/1;  piksel bernilai 1: <b>${int(n1)}</b> dari ${int(N * N)} (${pct(n1 / N / N)})`;
+    } else {
+      let na = 0, nb = 0, rm = 0, ad = 0; for (let i = 0; i < N * N; i++) { na += A[i]; nb += B[i]; if (A[i] && !B[i]) rm++; if (!A[i] && B[i]) ad++; }
+      akhir(paint(cv, new Uint8Array(N * N).fill(15), N, N, (i) => (A[i] && B[i]) ? [216, 219, 232, 1] : (A[i] && !B[i]) ? [232, 64, 127, 1] : (!A[i] && B[i]) ? [47, 107, 240, 1] : null));
+      txt = `piksel 1: <b>${int(na)} → ${int(nb)}</b>;  dibuang <b>${int(rm)}</b>;  ditambah <b>${int(ad)}</b>`;
+    }
+    $(`#pr${j}n`).innerHTML = txt;
+  });
+  const titikSaja = () => { const [x, y] = state.px; ks.forEach((k, j) => { $(`#pr${j}t`).innerHTML = prTitik(s, k, x, y); }); };
+  const semua = () => { isi(); titikSaja(); };
+  ks.forEach((k, j) => ["a", "b", "c"].forEach((c) => clickable($(`#pr${j}${c}`), N, () => { semua(); if (drawUtama) drawUtama(); })));
+  ["#pIn", "#pOut"].forEach((id) => { const cv = $(id); if (cv) cv.addEventListener("click", semua); });
+  semua();
 }
 function pipeFitur(s, body, top) {
   const F = s.fitur, st = Object.fromEntries(D.statfitur.map((r) => [r.fitur, r])), mu = s.mu_toraks, sd = s.sd_toraks;
