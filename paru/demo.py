@@ -203,12 +203,13 @@ def simulasi_demo() -> dict:
             "kenapa": KENAPA_TAHAP["ridlo"]["tahap"]}
 
 
-def materi_demo() -> dict:
+def materi_demo(ringkasan: dict, bobot: list[dict]) -> dict:
     """Teks bersama (materi.py) yang juga dipakai aplikasi Streamlit."""
     return {"bab": materi.BAB, "dasar": [{"dasar": d, "rumus": r, "simbol": s, "sumber": b} for d, r, s, b in materi.DASAR],
             "simbol": materi.SIMBOL, "alur": materi.ALUR_DATA, "alur_inti": materi.ALUR_INTI,
             "alur_tahap": materi.ALUR_TAHAP, "simbol_tahap": materi.SIMBOL_TAHAP,
-            "ujian": {"tahap": materi.UJIAN_TAHAP, "qa": materi.UJIAN_QA, "tim": materi.UJIAN_TIM}}
+            "ujian": {"tahap": materi.UJIAN_TAHAP, "qa": materi.UJIAN_QA, "tim": materi.UJIAN_TIM},
+            "lr": materi.lr_langkah(ringkasan["tahap4"], bobot, ringkasan["tahap5"]), "lr_sumber": materi.LR_SUMBER}
 
 
 def data_sampel(row: pd.Series, model: dict) -> dict:
@@ -315,7 +316,7 @@ def buat_demo(out: Path, df: pd.DataFrame, ringkasan: dict, stat: pd.DataFrame, 
         "auc3": {"tb": s_tb, "normal": s_no},
         "config": {k: getattr(C, k) for k in dir(C) if k.isupper()},
         "kode": kode_sumber(),
-        "materi": materi_demo(),
+        "materi": materi_demo(ringkasan, json.loads(m["bobot"].to_json(orient="records"))),
         "simulasi": simulasi_demo(),
         "tahap": ST.semua(df, m["model"], stat),
     }

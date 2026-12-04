@@ -874,11 +874,65 @@ def tahap_fitur12() -> None:
         st.caption("Kotak = kuartil 25–75%, garis = persentil 5–95%, garis putih = median.")
 
 
+# ---------------------------------------------------------------- 14a... · logistic regression per sub-langkah (Wuli)
+def langkah_lr() -> list[dict]:
+    """Teks bersama dengan demo HTML (materi.lr_langkah); angkanya dari ringkasan.json dan bobot_model.csv."""
+    bobot = pd.read_csv(HASIL / "4_model" / "bobot_model.csv").to_dict("records")
+    return materi.lr_langkah(M4, bobot, E)
+
+
+def tahap_lr(q: dict) -> None:
+    st.subheader(f"Tahap 14{q['kode']} · {q['judul']} (Wuli)")
+    st.info(f"**Analogi.** {q['analogi']}")
+    st.markdown("<ul>" + "".join(f"<li>{t}</li>" for t in q["isi"]) + "</ul>", unsafe_allow_html=True)
+    k = q["kode"]
+    if k in "abcdegm":
+        st.markdown("**Pada rontgen ini**")
+        if P is None:
+            st.warning("Tidak ada keputusan: segmentasi gagal.")
+        else:
+            T = pd.DataFrame(P["tabel"])
+            T = T.reindex(T["kontribusi"].abs().sort_values(ascending=False).index)
+            plus = float(T.loc[T["kontribusi"] > 0, "kontribusi"].sum())
+            minus = float(T.loc[T["kontribusi"] <= 0, "kontribusi"].sum())
+            tanda = "≥" if P["p"] >= THR else "<"
+            if k == "a":
+                st.table(pd.DataFrame([{"fitur": t["fitur"], "x": f(t["x"]), "rata-rata latih": f(t["rata2_latih"]),
+                                        "sd latih": f(t["sd_latih"]), "x′": f(t["x_std"], 2)} for t in P["tabel"]]).set_index("fitur"))
+            elif k == "b":
+                st.table(pd.DataFrame([{"fitur": t.fitur, "x′": f(t.x_std, 2), "bobot w": f(t.bobot), "w × x′": f(t.kontribusi),
+                                        "arah": "ke TB" if t.kontribusi > 0 else "ke Normal"} for t in T.itertuples()]).set_index("fitur"))
+            elif k == "c":
+                st.code(f"sumbangan positif (ke arah TB)     = {f(plus)}\nsumbangan negatif (ke arah Normal) = {f(minus)}\n"
+                        f"intercept b                        = {f(P['intercept'])}\n"
+                        f"s = {f(P['intercept'])} + {f(plus)} + ({f(minus)}) = {f(P['s'])}", language=None)
+            elif k == "d":
+                st.code(f"s = {f(P['s'])}\np = 1 / (1 + e^(−s)) = {f(P['p'], 4)}", language=None)
+            elif k == "e":
+                st.code(f"p = {f(P['p'], 4)},  threshold = {f(THR, 4)}\np {tanda} threshold → {P['keputusan']}", language=None)
+            elif k == "g":
+                if lab is None:
+                    st.caption("Label asli rontgen ini tidak diketahui, jadi dendanya tidak bisa dihitung.")
+                else:
+                    pb = P["p"] if lab == "TB" else 1 - P["p"]
+                    st.code(f"label asli {lab}; peluang model akhir untuk jawaban yang benar = {f(pb, 4)}\n"
+                            f"log-loss = −ln({f(pb, 4)}) = {f(float(-np.log(max(pb, 1e-12))))}", language=None)
+            else:
+                st.code(f"x′ = (x − rata2_latih) / sd_latih\ns = b + Σ w·x′ = {f(P['intercept'])} + ({f(plus + minus)}) = {f(P['s'])}\n"
+                        f"p = 1 / (1 + e^(−s)) = {f(P['p'], 4)}\np {tanda} threshold {f(THR)} → ŷ = {1 if P['keputusan'] == 'TB' else 0} ({P['keputusan']})",
+                        language=None)
+                st.caption("Rincian, kalkulator, dan grafik sigmoid ada di tab 4.")
+    st.markdown("**Sumber**")
+    st.markdown("\n".join(f"- [{j}]({u}): {c}" for j, u, c in (materi.LR_SUMBER[x] for x in q["sumber"])))
+
+
 with tabs[0]:
     belajar.dasar_kotak([0])   # dasar & rumus baku paling atas (isi sama dengan demo HTML)
     TAHAP_ARYA = [("10 · z-score", tahap_z), ("11 · GLCM", tahap_glcm), ("12 · Kekasaran lokal", tahap_kasar), ("13 · 12 fitur", tahap_fitur12)]
-    nama_t = [f"{i + 1} · {t['t']}" for i, t in enumerate(TAHAP)] + [n_ for n_, _ in TAHAP_ARYA] + ["14 · Logistic regression"]
-    kunci([[f"{len(nama_t)} tahap", "urutan sama untuk setiap gambar", ""], ["0–255 → 0/1", "Otsu mengubah abu-abu menjadi masker", "tb"],
+    nama_t = [f"{i + 1} · {t['t']}" for i, t in enumerate(TAHAP)] + [n_ for n_, _ in TAHAP_ARYA]
+    LR_SUB = {f"14{q['kode']} · {q['judul']}": q for q in langkah_lr()}
+    nama_t += list(LR_SUB)
+    kunci([["14 tahap", "urutan sama untuk setiap gambar; tahap 14 dipecah per sub-langkah", ""], ["0–255 → 0/1", "Otsu mengubah abu-abu menjadi masker", "tb"],
            [f(int(seg["paru"].sum()), 0), "piksel paru di masker akhir", "nr"], ["–" if P is None else pc(P["p"]), "peluang TB rontgen ini", "tb" if P and P["keputusan"] == "TB" else "nr"]])
     pil = st.radio("Pilih tahap", nama_t, horizontal=True, key="tahap")
     i_t = nama_t.index(pil)
@@ -979,14 +1033,7 @@ with tabs[0]:
             st.caption("Masker paru dipakai sebagai cetakan di atas citra **resize** (bukan CLAHE). Tahap 10–12 membuat peta per piksel, tahap 13 meringkasnya menjadi 12 angka.")
             TAHAP_ARYA[i_t - len(TAHAP)][1]()
     else:
-        st.subheader("Tahap 14 · Logistic regression → keputusan (Wuli)")
-        if P is None:
-            st.warning("Tidak ada keputusan: segmentasi gagal.")
-        else:
-            sm = sum(t["kontribusi"] for t in P["tabel"])
-            st.code(f"x′ = (x − rata2_latih) / sd_latih\ns = b + Σ w·x′ = {f(P['intercept'])} + ({f(sm)}) = {f(P['s'])}\n"
-                    f"p = 1 / (1 + e^(−s)) = {f(P['p'], 4)}\np {'≥' if P['p'] >= THR else '<'} threshold {f(THR)} → ŷ = {1 if P['keputusan'] == 'TB' else 0} ({P['keputusan']})", language=None)
-            st.caption("Rincian, kalkulator, dan grafik sigmoid ada di tab 4.")
+        tahap_lr(LR_SUB[pil])
     with st.expander("Pembanding: tahapan deep learning (CNN), tidak dipakai di sini"):
         st.markdown("\n".join([
             "Deep learning (CNN) tidak dipakai karena tujuan tugas ini pipeline yang setiap langkahnya bisa dihitung tangan. "
