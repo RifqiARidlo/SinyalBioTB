@@ -1599,10 +1599,7 @@ function kelasHTML() {
   const fs = ["kanan_median", "kiri_median", "kanan_glcm_homogen", "kanan_kasar_lokal", "kanan_luas", "asim_median"].filter((f) => st[f]);
   return [`<div class="grid2">` +
     col("TB", iT, "--tb", 1, ["Bercak putih berawan (infiltrat, konsolidasi), paling sering di bagian atas paru", "Kavitas: lubang gelap berdinding tebal di dalam bercak", "Fibrosis: jaringan parut menarik paru sehingga mengecil", "Efusi pleura: cairan menutup sudut bawah paru (putih)", "Sering hanya satu sisi, jadi kanan dan kiri tidak simetris"]) +
-    col("Normal", iN, "--normal", 0, ["Paru gelap merata karena berisi udara", "Hanya garis halus pembuluh darah dan bayangan iga", "Kanan dan kiri hampir simetris (kiri sedikit lebih kecil karena jantung)", "Sudut bawah samping paru tajam, tidak tertutup cairan"]) + `</div>
-    <div class="card"><h3>Kondisi itu terlihat di angka (median data latih)</h3><div class="scroll"><table><tr><th class="l">Fitur</th><th class="l">Arti</th><th>TB</th><th>Normal</th><th>AUC 1 fitur</th></tr>
-    ${fs.map((f) => `<tr><td class="l mono small">${f}</td><td class="l small">${esc(st[f].arti)}</td><td style="color:var(--tb)"><b>${fmt(st[f].TB_median, 3)}</b></td><td style="color:var(--normal)"><b>${fmt(st[f].Normal_median, 3)}</b></td><td>${fmt(st[f].auc_satu_fitur, 2)}</td></tr>`).join("")}</table></div>
-    <p class="small muted">Label diambil dari folder dataset (Tuberculosis → y = 1, Normal → y = 0). Program tidak menentukan label sendiri; ia belajar meniru label itu dari 12 angka.</p></div>`,
+    col("Normal", iN, "--normal", 0, ["Paru gelap merata karena berisi udara", "Hanya garis halus pembuluh darah dan bayangan iga", "Kanan dan kiri hampir simetris (kiri sedikit lebih kecil karena jantung)", "Sudut bawah samping paru tajam, tidak tertutup cairan"]) + `</div>`,
     () => { paint($("#kdTB"), S(iT).A, S(iT).W0, S(iT).H0); paint($("#kdNormal"), S(iN).A, S(iN).W0, S(iN).H0); }];
 }
 
@@ -1625,16 +1622,14 @@ function dkIsi(k) {
   return X ? X[k].map(dkSeksi).join("") : '<p class="muted">Materi data & kelas belum dibuat. Jalankan: python -m paru.demo --ulang</p>';
 }
 function renderData(el) {
-  el.innerHTML = head("Data sebelum pra-proses: setiap butir dijelaskan sendiri", "paru/tahap0_data.py → paru/tahap1_praproses.py · Mia → Afif",
-    "Apa persisnya yang diterima Afif: dataset, label, setiap sumber rumah sakit, bentuk file (format, bit, ukuran, kanal), pembersihan, pembagian, dan setiap kolom catatan Mia.") +
+  el.innerHTML = head("Data sebelum pra-proses", "Mia → Afif", "Apa yang diterima Afif, satu baris per butir.") +
     `<div class="card"><h3>Ringkasan dataset</h3>${infoHTML()}</div>` + dkIsi("data") +
     `<div class="row"><button type="button" class="on" data-go="kelas">Lanjut: kelas TB & Normal →</button><button type="button" data-go="afif">Lanjut ke pra-proses Afif →</button></div>`;
   el.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => goTab(b.dataset.go));
 }
 function renderKelas(el) {
   const [html, after] = kelasHTML();
-  el.innerHTML = head("Kelas TB dan Normal: setiap kelas dan setiap tanda dijelaskan sendiri", "label dari nama folder · Mia",
-    "Apa arti label 1 dan 0, jumlah setiap kelas di setiap tahap, setiap tanda TB di rontgen, setiap bagian anatomi paru normal, dan bedanya dalam angka.") +
+  el.innerHTML = head("Kelas TB dan Normal", "label dari nama folder · Mia", "Arti label, jumlah, tanda di rontgen, dan bedanya dalam angka.") +
     html + dkIsi("kelas") +
     `<div class="row"><button type="button" class="on" data-go="afif">Lanjut ke pra-proses Afif →</button></div>`;
   el.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => goTab(b.dataset.go));

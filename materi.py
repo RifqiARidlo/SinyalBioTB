@@ -884,9 +884,7 @@ def lr_langkah(info: dict, bobot: list[dict], uji: dict) -> list[dict]:
 
 
 # ================================================================ DATA & KELAS SEBELUM PRA-PROSES (tab 'Data' dan 'Kelas')
-# Dipakai demo HTML (tab Data, tab Kelas) dan aplikasi (tab yang sama). Angka dibaca dari hasil Mia (hasil/0_data/*.csv,
-# ringkasan.json) sehingga selalu cocok dengan pipeline. Setiap butir dijelaskan sendiri: apa, angka di dataset ini, kenapa penting,
-# dan akibatnya untuk tahap berikutnya.
+# Versi ringkas: setiap butir 1 baris tabel. Dipakai demo HTML dan aplikasi (isi sama). Angka dibaca dari hasil Mia.
 
 def _n(x, d: int = 0) -> str:
     """Angka gaya Indonesia: 3.500 dan 0,95."""
@@ -896,126 +894,51 @@ def _n(x, d: int = 0) -> str:
     return s.replace(",", "#").replace(".", ",").replace("#", ".")
 
 
-def _pct(x, d: int = 1) -> str:
-    return _n(100 * x, d) + "%"
+def _seksi(judul: str, kolom: list, isi: list, pengantar: str = "", warna: str = "") -> dict:
+    return {"judul": judul, "pengantar": pengantar, "warna": warna, "tabel": {"kolom": kolom, "isi": isi}, "kartu": []}
 
 
-def _kartu_dk(judul: str, ringkas: str, baris: list, tabel: dict | None = None) -> dict:
-    return {"judul": judul, "ringkas": ringkas, "baris": [list(b) for b in baris], "tabel": tabel}
-
-
-SUMBER_INFO = {
-    "NLM": ("National Library of Medicine (NLM), Amerika Serikat: gabungan dua kumpulan publik, <b>Montgomery County</b> (Maryland, AS; "
-            "138 foto: 80 normal, 58 TB) dan <b>Shenzhen</b> (Tiongkok; 662 foto: 326 normal, 336 TB). Foto aslinya beresolusi tinggi "
-            "(ribuan piksel per sisi) lalu diperkecil oleh penyusun dataset menjadi 512 × 512.",
-            "Satu-satunya sumber yang punya <b>TB dan Normal sekaligus</b>. Karena itu Bryan menghitung AUC khusus NLM untuk membuktikan "
-            "model melihat paru, bukan mengenali rumah sakit."),
-    "Belarus": ("Portal TB Kementerian Kesehatan Belarus (tuberculosis.by): 306 foto dari pasien TB yang terkonfirmasi.",
-                "Hanya berisi TB. Tidak bisa dipakai menghitung AUC sendiri (tidak ada Normal pembanding); yang bisa dihitung hanya sensitivitas."),
-    "RSNA": ("Radiological Society of North America (RSNA) Pneumonia Detection Challenge (Kaggle 2018), yang diambil dari kumpulan NIH ChestX-ray. "
-             "Yang dipakai hanya foto berlabel <b>normal</b> (tanpa kekeruhan paru).",
-             "Hanya berisi Normal dan jumlahnya paling besar (±¾ seluruh data). Inilah penyebab utama kelas timpang dan risiko model "
-             "'menyontek' ciri rumah sakit (alat rontgen, cara cetak, huruf penanda di foto)."),
+SUMBER_SINGKAT = {
+    "NLM": "Montgomery (AS) + Shenzhen (Tiongkok); satu-satunya yang punya dua kelas → dipakai cek AUC NLM",
+    "Belarus": "portal TB Belarus; hanya TB",
+    "RSNA": "RSNA Pneumonia Challenge (NIH); hanya Normal, ±¾ seluruh data",
 }
 
-KOLOM_CSV = {
-    "inventaris_semua.csv": ("semua file yang ditemukan (termasuk yang dibuang), 1 baris = 1 file", [
-        ("file", "nama file, mis. Tuberculosis-12.png; angkanya hanya nomor urut, tidak memuat data pasien"),
-        ("label", "angka kelas yang dipelajari model: 1 = TB, 0 = Normal (dibaca dari nama folder)"),
-        ("kelas", "label dalam kata: 'TB' atau 'Normal'"),
-        ("sumber", "asal rumah sakit/kumpulan data, dibaca dari kolom URL di file metadata .xlsx: NLM, Belarus, RSNA"),
-        ("terbaca", "True bila file berhasil dibuka sebagai gambar; file rusak tidak dipakai"),
-        ("tinggi, lebar", "ukuran gambar dalam piksel sebelum diproses"),
-        ("kanal", "3 = disimpan sebagai gambar berwarna (R, G, B), 1 = disimpan langsung abu-abu"),
-        ("phash", "sidik jari 64 bit (ditulis 16 digit heksadesimal) untuk mencari gambar kembar"),
-        ("dipakai", "True bila lolos: terbaca dan bukan salinan identik"),
-        ("alasan_dibuang", "kosong bila dipakai; selain itu alasannya, mis. 'salinan identik Tuberculosis-243.png'"),
-        ("grup", "nomor grup kembar; foto-foto yang mirip (Hamming ≤ 5) diberi nomor sama supaya selalu di sisi latih/uji yang sama"),
-    ]),
-    "pasangan_kembar.csv": ("setiap pasangan foto dengan jarak Hamming ≤ 5 bit, 1 baris = 1 pasangan", [
-        ("i, j", "nomor baris kedua foto di inventaris"),
-        ("file_i, file_j", "nama kedua file"),
-        ("kelas_i, kelas_j", "kelas kedua file; bila berbeda, pasangan itu patut dicurigai (foto mirip tapi labelnya lain)"),
-        ("hamming", "jumlah bit sidik jari yang berbeda (0–64); makin kecil makin mirip"),
-        ("r_thumbnail", "korelasi piksel versi kecil 32 × 32 (−1 sampai 1); ≥ 0,999 berarti praktis sama persis"),
-        ("identik", "True bila hamming = 0 dan r_thumbnail ≥ 0,999 → salinan; satu dibuang"),
-    ]),
-    "pembagian.csv": ("hanya file yang dipakai + bagiannya; inilah daftar yang diteruskan ke Afif", [
-        ("(semua kolom inventaris)", "sama dengan di atas, tanpa file yang dibuang"),
-        ("path", "lokasi file di laptop; Afif membuka file dari sini"),
-        ("bagian", "'latih' (80%, untuk belajar) atau 'uji' (20%, disimpan untuk ujian akhir)"),
-    ]),
-}
-
-# (nama, ringkas, apa yang terjadi, tampak di piksel, fitur yang menangkap)
-TANDA_TB = [
-    ("Infiltrat & konsolidasi", "bercak putih berawan",
-     "Kantong udara (alveolus) terisi sel radang dan cairan, sehingga bagian paru yang seharusnya gelap menjadi putih berkabut. "
-     "Pada TB pasca-primer (orang dewasa) letaknya khas di <b>bagian atas paru</b> (segmen apikal-posterior lobus atas) "
-     "dan segmen atas lobus bawah.",
-     "Piksel di daerah itu naik (lebih terang) dan teksturnya tidak lagi rata.",
-     "kekasaran lokal, homogenitas GLCM, std; bila hanya satu sisi → asimetri median"),
-    ("Kavitas", "lubang gelap berdinding tebal",
-     "Jaringan yang mati (nekrosis perkijuan) mencair lalu dibatukkan keluar, meninggalkan rongga berisi udara di tengah bercak putih. "
-     "Kavitas menandakan TB aktif yang sangat menular.",
-     "Cincin terang dengan pusat gelap: perubahan terang–gelap yang tajam dalam jarak dekat.",
-     "kekasaran lokal (jendela 7 × 7 menangkap lonjakan), homogenitas GLCM; lubang di dalam masker diisi Ridlo (M8) supaya tetap dihitung"),
-    ("Nodul & bercak kecil", "bintik-bintik putih",
-     "Kumpulan kecil radang (granuloma) atau penyebaran lewat saluran napas tampak sebagai bintik putih beberapa milimeter.",
-     "Banyak titik terang kecil → nilai piksel naik-turun cepat.",
-     "kekasaran lokal, std"),
-    ("TB milier", "butir halus tersebar seperti pasir",
-     "Kuman menyebar lewat darah sehingga muncul butir 1–3 mm merata di kedua paru. Jarang, tetapi berat.",
-     "Kedua paru tampak berpasir halus dan sedikit lebih terang; karena merata, asimetri kecil.",
-     "homogenitas GLCM, kekasaran lokal (bukan asimetri)"),
-    ("Fibrosis & retraksi", "paru mengerut",
-     "Jaringan parut sesudah radang menarik paru, trakea, atau hilus ke arah sisi yang sakit; paru mengecil dan bergaris kasar.",
-     "Garis-garis putih kasar; luas daerah gelap paru berkurang.",
-     "luas paru, asimetri luas, kekasaran lokal"),
-    ("Efusi pleura", "cairan di sudut bawah",
-     "Cairan menumpuk di rongga antara paru dan dinding dada. Pada foto berdiri cairan turun dan menutup <b>sudut kostofrenikus</b> "
-     "(sudut tajam antara diafragma dan dinding dada) sehingga menjadi tumpul dan putih rata.",
-     "Bagian bawah paru menjadi putih seperti diafragma → oleh Otsu dianggap bukan paru.",
-     "luas paru di sisi itu turun → asimetri luas; segmentasi lebih sering gagal QC"),
-    ("Pembesaran kelenjar hilus", "pangkal paru menebal",
-     "Kelenjar getah bening di pangkal paru (hilus) dan mediastinum membesar; khas TB primer (anak atau infeksi pertama).",
-     "Bayangan terang di sekitar pangkal paru, dekat jantung.",
-     "sedikit; daerah hilus sering berada di tepi masker, jadi fitur hanya menangkap sebagian"),
-    ("Kalsifikasi (bekas TB)", "titik sangat putih",
-     "Granuloma lama mengapur (kompleks Ghon/Ranke). Ini <b>bekas</b> infeksi, belum tentu TB aktif, tetapi dataset melabelnya sesuai foldernya.",
-     "Titik kecil seterang tulang.",
-     "kekasaran lokal; pengaruhnya kecil karena luasnya kecil"),
+KOLOM_CSV = [
+    ("inventaris_semua.csv", "file, label, kelas, sumber", "nama file; 1 = TB, 0 = Normal; asal rumah sakit"),
+    ("inventaris_semua.csv", "terbaca, tinggi, lebar, kanal", "bisa dibuka?; ukuran px; 1 atau 3 kanal"),
+    ("inventaris_semua.csv", "phash", "sidik jari 64 bit (16 digit heksa)"),
+    ("inventaris_semua.csv", "dipakai, alasan_dibuang", "lolos atau tidak; alasannya"),
+    ("inventaris_semua.csv", "grup", "nomor grup kembar (selalu satu sisi latih/uji)"),
+    ("pasangan_kembar.csv", "file_i, file_j, kelas_i, kelas_j", "dua foto yang mirip + kelasnya"),
+    ("pasangan_kembar.csv", "hamming, r_thumbnail, identik", "bit beda (0–64); korelasi 32×32; salinan?"),
+    ("pembagian.csv", "path, bagian", "lokasi file untuk Afif; latih / uji"),
 ]
 
-# (nama, ringkas, apa, tampak di piksel / pipeline)
+TANDA_TB = [
+    ("Infiltrat / konsolidasi", "bercak putih berawan, sering di paru atas", "kekasaran lokal, homogenitas, std"),
+    ("Kavitas", "lubang gelap berdinding tebal di dalam bercak", "kekasaran lokal (lubang diisi Ridlo M8)"),
+    ("Nodul", "bintik putih kecil", "kekasaran lokal, std"),
+    ("TB milier", "butir halus 1–3 mm merata di kedua paru", "homogenitas, kekasaran lokal"),
+    ("Fibrosis", "paru mengerut, garis putih kasar", "luas, asimetri luas"),
+    ("Efusi pleura", "sudut bawah paru tumpul & putih (cairan)", "luas, asimetri luas; sering gagal QC"),
+    ("Kelenjar hilus", "pangkal paru menebal", "sedikit (di tepi masker)"),
+    ("Kalsifikasi", "titik seputih tulang (bekas TB lama)", "kecil"),
+]
+
 ANATOMI_NORMAL = [
-    ("Udara di paru", "dua daerah gelap besar",
-     "Paru berisi udara yang hampir tidak menyerap sinar-X, jadi sinar tembus ke film → gelap (nilai piksel kecil).",
-     "Daerah paling gelap di dalam toraks; inilah yang dicari Otsu 2 sebagai 'paru'."),
-    ("Corakan pembuluh darah (bronkovaskular)", "garis halus bercabang",
-     "Pembuluh darah paru tampak sebagai garis putih tipis yang bercabang dari hilus ke tepi dan makin halus ke arah luar.",
-     "Tekstur ringan dan teratur di dalam masker paru."),
-    ("Iga & tulang selangka", "pita putih melengkung",
-     "Tulang menyerap sinar-X kuat, sehingga tampak putih dan melintasi paru. Ada di semua foto, TB maupun Normal.",
-     "Pita terang berulang; Ridlo memakai closing (M5) supaya paru tidak terpotong iga."),
-    ("Jantung & mediastinum", "bayangan putih di tengah agak ke kiri",
-     "Jantung, pembuluh besar, dan tulang belakang berada di tengah. Pada foto PA normal lebar jantung kurang dari ½ lebar dada. "
-     "Karena jantung condong ke kiri, paru kiri tampak sedikit lebih kecil.",
-     "Daerah terang tengah = pemisah paru kanan dan kiri (garis tengah Ridlo); asimetri luas kecil tetapi tidak nol."),
-    ("Diafragma", "kubah putih di bawah paru",
-     "Otot pembatas dada dan perut; di bawahnya ada hati (kanan) dan lambung (kiri). Kubah kanan biasanya sedikit lebih tinggi.",
-     "Batas bawah paru: piksel di bawahnya terang (> t₂) sehingga tidak masuk masker."),
-    ("Sudut kostofrenikus", "sudut runcing kiri-kanan bawah",
-     "Pertemuan diafragma dengan dinding dada. Pada paru normal sudutnya tajam dan gelap; tumpul berarti ada cairan.",
-     "Ujung bawah samping masker paru runcing."),
-    ("Trakea", "pipa gelap di tengah atas",
-     "Saluran napas berisi udara, lurus di tengah. Bila tertarik ke satu sisi, curigai fibrosis atau massa.",
-     "Pita gelap sempit di tengah; dibuang Ridlo karena bukan bagian dari dua paru terbesar."),
+    ("Udara paru", "dua daerah gelap besar", "yang dicari Otsu 2"),
+    ("Pembuluh darah", "garis halus bercabang", "tekstur ringan di dalam paru"),
+    ("Iga & selangka", "pita putih melengkung", "ditutup closing (M5)"),
+    ("Jantung", "putih di tengah, condong kiri", "paru kiri sedikit lebih kecil"),
+    ("Diafragma", "kubah putih di bawah paru", "batas bawah masker"),
+    ("Sudut kostofrenikus", "runcing dan gelap", "ujung bawah masker runcing"),
+    ("Trakea", "pipa gelap di tengah atas", "dibuang (bukan 2 paru terbesar)"),
 ]
 
 
 def data_kelas(hasil) -> dict:
-    """Isi tab 'Data' dan 'Kelas' (sebelum pra-proses Afif), dibaca dari hasil Mia. Mengembalikan {'data': [...], 'kelas': [...]}."""
+    """Isi tab 'Data' dan 'Kelas' (sebelum pra-proses Afif), ringkas. Mengembalikan {'data': [...], 'kelas': [...]}."""
     import json
     from pathlib import Path
 
@@ -1028,255 +951,87 @@ def data_kelas(hasil) -> dict:
     def baca(nama, **kw):
         p = hasil / "0_data" / nama
         return pd.read_csv(p, **kw) if p.exists() else None
-    inv, pas, bag = baca("inventaris_semua.csv", dtype={"phash": str}), baca("pasangan_kembar.csv"), baca("pembagian.csv")
+    inv, bag = baca("inventaris_semua.csv", dtype={"phash": str}), baca("pembagian.csv")
     pst = hasil / "3_fitur" / "statistik_fitur_latih.csv"
     stat = pd.read_csv(pst) if pst.exists() else None
 
-    nT, nN, nF = D0["n_tb_file"], D0["n_normal_file"], D0["n_file"]
+    nT, nN = D0["n_tb_file"], D0["n_normal_file"]
     sp = {(r["bagian"], r["kelas"]): r["n"] for r in D0["split"]}
     q = {r["kelas"]: r for r in Q if r.get("sumber") == "SEMUA"}
     sumber = sorted({r["sumber"] for r in D0["sumber"]})
     src = {s_: {r["kelas"]: r["n"] for r in D0["sumber"] if r["sumber"] == s_} for s_ in sumber}
     nTp = sum(v.get("TB", 0) for v in src.values())
     nNp = sum(v.get("Normal", 0) for v in src.values())
+    lu = lambda k: f"{_n(sp.get(('latih', k), 0))} / {_n(sp.get(('uji', k), 0))}"  # noqa: E731
 
     # ---------------------------------------------------------------- DATA
-    data = []
-    data.append({"judul": "A · Dari mana datanya",
-                 "pengantar": "Sebelum satu piksel pun diolah Afif, kita harus tahu foto apa yang masuk, dari mana, dan berlabel apa.", "kartu": [
-        _kartu_dk("1 · Dataset", "TB Chest X-ray Database (Kaggle)", [
-            ("Apa", "Kumpulan rontgen dada posisi depan yang disusun Tawsifur Rahman dkk., dipublikasikan di <i>IEEE Access</i> 2020 "
-                    "(<i>Reliable Tuberculosis Detection Using Chest X-ray with Deep Learning, Segmentation and Visualization</i>), dibagikan lewat Kaggle."),
-            ("Di proyek ini", f"<b>{_n(nF)}</b> file: <b>{_n(nT)}</b> TB dan <b>{_n(nN)}</b> Normal (versi yang bebas diunduh)."),
-            ("Kenapa penting", "Dataset publik → orang lain bisa mengulang percobaan ini dan mendapat angka yang sama."),
-            ("Akibat ke tahap berikutnya", "Semua angka (AUC, akurasi) hanya berlaku untuk foto sejenis ini, bukan otomatis untuk rumah sakit lain."),
-        ]),
-        _kartu_dk("2 · Susunan folder & nama file", "Normal\\ dan Tuberculosis\\ + metadata .xlsx", [
-            ("Apa", "Folder <code>TB_Chest_Radiography_Database\\</code> berisi folder <code>Normal\\</code> (Normal-1.png, Normal-2.png, …), "
-                    "folder <code>Tuberculosis\\</code> (Tuberculosis-1.png, …), dan file metadata .xlsx (nama file, format, ukuran, URL asal)."),
-            ("Di proyek ini", "Program menelusuri semua subfolder dan mengambil file .png/.jpg/.bmp/.tif. Nomor di nama file hanya urutan: "
-                              "tidak ada nama, umur, atau jenis kelamin pasien."),
-            ("Kenapa penting", "Tidak ada data pribadi dan tidak ada informasi klinis tambahan: model hanya belajar dari gambar."),
-            ("Akibat ke tahap berikutnya", "Afif menerima <i>path</i> file, bukan identitas pasien."),
-        ]),
-        _kartu_dk("3 · Label (y) dari nama folder", "Tuberculosis → 1, Normal → 0", [
-            ("Apa", "Fungsi <code>label_dari_path</code> melihat nama folder: mengandung 'normal' → y = 0; mengandung 'tuber' (atau 'tb') → y = 1."),
-            ("Di proyek ini", f"y = 1 untuk {_n(nT)} file, y = 0 untuk {_n(nN)} file. Label ditentukan sumber data (rumah sakit asal), "
-                              "bukan oleh program ini."),
-            ("Kenapa penting", "Label adalah 'kunci jawaban'. Model hanya bisa sebaik label yang ditirunya."),
-            ("Akibat ke tahap berikutnya", "Label tidak dipakai Afif, Ridlo, maupun Arya (semua foto diproses dengan cara sama). "
-                                           "Label baru dipakai Wuli saat belajar dan Bryan saat menilai."),
-        ]),
-    ]})
-
-    kartu_src = []
-    for s_ in sumber:
-        apa, penting = SUMBER_INFO.get(s_, ("Sumber tidak dikenali dari URL metadata.", "Asal-usulnya tidak bisa dicek."))
-        tot = ({k: int(((inv["sumber"] == s_) & (inv["kelas"] == k)).sum()) for k in ("TB", "Normal")} if inv is not None else {})
-        kn = inv[inv["sumber"] == s_]["kanal"].value_counts().to_dict() if inv is not None else {}
-        ltu = ({(b, k): int(((bag["sumber"] == s_) & (bag["bagian"] == b) & (bag["kelas"] == k)).sum())
-                for b in ("latih", "uji") for k in ("TB", "Normal")} if bag is not None else {})
-        qq = {r["kelas"]: r for r in Q if r.get("sumber") == s_}
-        angka = ", ".join(f"{k} {_n(v)}" for k, v in src[s_].items())
-        ditemu = ", ".join(f"{k} {_n(v)}" for k, v in tot.items() if v)
-        baris = [("Apa", apa),
-                 ("Di proyek ini", f"Dipakai: <b>{angka}</b>" + (f" (ditemukan {ditemu})" if ditemu else "")
-                  + (". Kanal file: " + ", ".join(f"{_n(v)} file {k} kanal" for k, v in sorted(kn.items())) if kn else "") + "."),
-                 ("Latih / uji", " · ".join(f"{k}: {_n(ltu[('latih', k)])} / {_n(ltu[('uji', k)])}" for k in ("TB", "Normal") if src[s_].get(k)) if ltu else "–"),
-                 ("Segmentasi berhasil", " · ".join(f"{k}: {_n(v['berhasil'])} dari {_n(v['jumlah'])} ({_n(v['persen_berhasil'], 1)}%)"
-                                                    for k, v in qq.items()) or "–"),
-                 ("Kenapa penting", penting)]
-        kartu_src.append(_kartu_dk(f"Sumber · {s_}", "punya dua kelas" if len(src[s_]) > 1 else f"hanya {next(iter(src[s_]))}", baris))
-    tab_src = {"kolom": ["Sumber", "TB", "Normal", "Total", "Catatan"],
-               "isi": [[s_, _n(src[s_].get("TB", 0)), _n(src[s_].get("Normal", 0)), _n(sum(src[s_].values())),
-                        "dua kelas" if len(src[s_]) > 1 else "satu kelas"] for s_ in sumber]
-               + [["Semua", _n(nTp), _n(nNp), _n(nTp + nNp), ""]]}
-    data.append({"judul": "B · Sumber (rumah sakit) satu per satu",
-                 "pengantar": "Sumber dibaca dari kolom URL di metadata. Setiap sumber punya alat rontgen, pasien, dan cara simpan yang berbeda.",
-                 "tabel": tab_src, "kartu": kartu_src})
-
-    # bentuk file
-    uk = ", ".join(f"{r['lebar']} × {r['tinggi']} px ({_n(r['n'])} file)" for r in D0["ukuran"])
     kanal = {str(k): int(v) for k, v in D0.get("kanal", {}).items()}
     k1 = kanal.get("1", 0)
-    k1_rinci, k1_kelas = "", set()
-    if inv is not None and k1:
-        g = inv[inv["kanal"] == 1].groupby(["kelas", "sumber"]).size()
-        k1_rinci = ", ".join(f"{s_} {k} {_n(v)}" for (k, s_), v in g.items())
-        k1_kelas = {k for k, _ in g.index}
-    cm = R.get("tahap1", {}).get("cek_manual", [])
-    sama = [c for c in cm if c.get("kanal") == 3]
-    contoh_kanal = ", ".join(c["file"].replace("/", "\\").split("\\")[-1] + (" R = G = B" if c.get("kanal_sama") else " R, G, B sedikit berbeda")
-                             for c in sama)
-    data.append({"judul": "C · Bentuk setiap file (yang diterima Afif)",
-                 "pengantar": "Satu file rontgen = tabel angka. Inilah arti setiap sifat file sebelum pra-proses.", "kartu": [
-        _kartu_dk("Format PNG", "tanpa kehilangan (lossless)", [
-            ("Apa", "PNG menyimpan setiap piksel persis, tidak seperti JPEG yang membuang detail halus saat kompresi."),
-            ("Di proyek ini", "Semua file .png."),
-            ("Kenapa penting", "Bercak TB yang halus tidak hilang karena kompresi; file yang sama selalu menghasilkan angka yang sama."),
-            ("Akibat ke tahap berikutnya", "Afif membaca file apa adanya (<code>baca_citra</code>), tanpa koreksi kompresi."),
-        ]),
-        _kartu_dk("Kedalaman 8 bit", "nilai piksel 0 – 255", [
-            ("Apa", "Setiap piksel disimpan sebagai bilangan bulat 0–255 (<code>uint8</code>). 0 = hitam, 255 = putih."),
-            ("Arti fisik", "Sinar-X yang <b>tembus</b> tubuh menghitamkan film → gelap (udara di paru). Sinar yang <b>diserap</b> → putih "
-                           "(tulang, jantung, cairan, bercak radang). Jadi putih = padat, gelap = berisi udara."),
-            ("Kenapa penting", "TB mengisi paru dengan radang/cairan, sehingga paru yang seharusnya gelap menjadi lebih putih dan teksturnya berubah."),
-            ("Akibat ke tahap berikutnya", "Afif bekerja di rentang 0–255 (histogram 256 level untuk CLAHE; Otsu memilih t di 0–255)."),
-        ]),
-        _kartu_dk("Ukuran", uk, [
-            ("Apa", "Lebar × tinggi dalam piksel."),
-            ("Di proyek ini", f"{uk}. Foto asli rumah sakit jauh lebih besar; penyusun dataset sudah memperkecilnya."),
-            ("Kenapa penting", "Ukuran sama → setiap foto diperlakukan sama; parameter dalam piksel (radius erosi, jendela 7 × 7) bermakna sama."),
-            ("Akibat ke tahap berikutnya", "Resize Afif: tidak perlu padding karena sudah persegi; 512 → 256 berarti setiap piksel baru = rata-rata blok 2 × 2."),
-        ]),
-        _kartu_dk("Jumlah kanal", ", ".join(f"{_n(v)} file {k} kanal" for k, v in sorted(kanal.items())), [
-            ("Apa", "3 kanal = disimpan sebagai gambar berwarna (OpenCV membaca urutan B, G, R). 1 kanal = langsung abu-abu."),
-            ("Di proyek ini", f"{_n(k1)} file 1 kanal"
-                              + (", <b>semuanya TB</b>" if k1_kelas == {"TB"} else "") + (f" ({k1_rinci})" if k1_rinci else "") + ". "
-                              + (f"Contoh yang dicek: {contoh_kanal}." if contoh_kanal else "")),
-            ("Kenapa penting", "Bila jumlah kanal berbeda menurut kelas, itu <b>jalan pintas palsu</b>: model yang melihat jumlah kanal bisa "
-                               "'menebak' TB tanpa melihat paru."),
-            ("Akibat ke tahap berikutnya", "Langkah pertama Afif (grayscale Y = 0,299R + 0,587G + 0,114B) membuat semua file menjadi 1 kanal, "
-                                           "sehingga petunjuk palsu ini hilang sebelum fitur dihitung."),
-        ]),
-    ]})
+    k1_tb = inv is not None and k1 and set(inv[inv["kanal"] == 1]["kelas"]) == {"TB"}
+    uk = ", ".join(f"{r['lebar']}×{r['tinggi']}" for r in D0["ukuran"])
+    dib = inv[~inv["dipakai"].astype(bool)]["file"].tolist() if inv is not None else []
 
-    # kembar & yang dibuang
-    hm = pas["hamming"].value_counts().sort_index().to_dict() if pas is not None and len(pas) else {}
-    pk = pas.groupby(["kelas_i", "kelas_j"]).size().to_dict() if pas is not None and len(pas) else {}
-    dib = inv[~inv["dipakai"].astype(bool)][["file", "kelas", "sumber", "alasan_dibuang"]].values.tolist() if inv is not None else []
-    data.append({"judul": "D · Pembersihan oleh Mia sebelum diserahkan ke Afif",
-                 "pengantar": "Tidak semua file diteruskan. Setiap keputusan buang/simpan dicatat.", "kartu": [
-        _kartu_dk("Gambar kembar", f"{_n(D0['n_pasangan_kembar'])} pasangan mirip", [
-            ("Apa", "Dua file yang isinya (hampir) sama, misalnya foto yang tersimpan dua kali atau dipotong sedikit berbeda. "
-                    "Dicari dengan sidik jari pHash 64 bit dan jarak Hamming."),
-            ("Di proyek ini", f"{_n(D0['n_pasangan_kembar'])} pasangan dengan Hamming ≤ {C.HAMMING_MAX} bit"
-                              + (": " + ", ".join(f"{_n(v)} pasangan Hamming {k}" for k, v in hm.items()) if hm else "")
-                              + (". Menurut kelas: " + ", ".join(f"{a_}–{b_} {_n(v)}" for (a_, b_), v in pk.items()) if pk else "") + "."),
-            ("Kenapa penting", "Bila foto kembar ada di data latih dan data uji, model seperti ujian yang soalnya sudah bocor: nilainya tinggi palsu."),
-            ("Akibat ke tahap berikutnya", f"Foto kembar digabung menjadi {_n(D0['n_grup_kembar'])} grup ({_n(D0['n_citra_dalam_grup'])} citra); "
-                                           "satu grup selalu di sisi yang sama."),
+    data = [
+        _seksi("A · Asal data", ["Butir", "Isi", "Catatan"], [
+            ["Dataset", "TB Chest X-ray Database (Kaggle; Rahman dkk., IEEE Access 2020)", "publik, bisa diulang"],
+            ["Folder", "Normal\\ dan Tuberculosis\\ + metadata .xlsx", "metadata → URL asal (sumber)"],
+            ["Nama file", "Normal-1.png, Tuberculosis-1.png, …", "nomor urut saja, tanpa data pasien"],
+            ["Label y", "dari nama folder: Tuberculosis → 1, Normal → 0", "baru dipakai Wuli & Bryan"],
         ]),
-        _kartu_dk("Salinan identik dibuang", f"{_n(D0['n_dibuang'])} file", [
-            ("Apa", f"Hamming 0 dan korelasi thumbnail ≥ {_n(C.CORR_DUP, 3)} → salinan. Yang pertama disimpan, salinannya dibuang. "
-                    "Bila salinan identik tapi labelnya beda, keduanya dibuang (tidak tahu mana yang benar)."),
-            ("Di proyek ini", "; ".join(f"{f_} ({k_}, {s_}): {a_}" for f_, k_, s_, a_ in dib) or "tidak ada"),
-            ("Kenapa penting", "Salinan menghitung satu pasien dua kali dan membuat model terlalu percaya pada foto itu."),
-            ("Akibat ke tahap berikutnya", f"Yang diteruskan: {_n(D0['n_dipakai'])} citra ({_n(nTp)} TB + {_n(nNp)} Normal). "
-                                           f"File tidak terbaca: {_n(D0['n_tidak_terbaca'])}."),
+        _seksi("B · Sumber", ["Sumber", "TB", "Normal", "Latih / uji", "Segmentasi berhasil", "Catatan"], [
+            [s_, _n(src[s_].get("TB", 0)), _n(src[s_].get("Normal", 0)),
+             (f"{_n(int(((bag['sumber'] == s_) & (bag['bagian'] == 'latih')).sum()))} / "
+              f"{_n(int(((bag['sumber'] == s_) & (bag['bagian'] == 'uji')).sum()))}") if bag is not None else "–",
+             ", ".join(f"{r['kelas']} {_n(r['persen_berhasil'], 1)}%" for r in Q if r.get("sumber") == s_) or "–",
+             SUMBER_SINGKAT.get(s_, "")] for s_ in sumber]
+            + [["Semua", _n(nTp), _n(nNp), f"{_n(sum(v for (b, _), v in sp.items() if b == 'latih'))} / "
+                                           f"{_n(sum(v for (b, _), v in sp.items() if b == 'uji'))}", "", ""]]),
+        _seksi("C · Bentuk file", ["Sifat", "Nilai", "Artinya untuk Afif"], [
+            ["Format", "PNG (lossless)", "detail halus tidak hilang"],
+            ["Kedalaman", "8 bit: 0 = hitam (udara), 255 = putih (tulang/cairan)", "histogram 256 level"],
+            ["Ukuran", f"{uk} px, semua sama", "resize 512 → 256 = rata-rata 2×2"],
+            ["Kanal", ", ".join(f"{_n(v)} file {k} kanal" for k, v in sorted(kanal.items())),
+             ("file 1 kanal semuanya TB → disamakan oleh grayscale" if k1_tb else "disamakan oleh grayscale")],
         ]),
-        _kartu_dk("Pembagian latih / uji", "80 / 20, sekali, bertingkat", [
-            ("Apa", "Data dibagi <b>sebelum</b> apa pun dilatih: 80% latih (untuk belajar dan memilih threshold), 20% uji (disimpan untuk ujian akhir). "
-                    f"Bertingkat = proporsi TB di latih ≈ di uji. Seed {C.SEED}, jadi hasilnya selalu sama."),
-            ("Di proyek ini", f"Latih: {_n(sp.get(('latih', 'TB'), 0))} TB + {_n(sp.get(('latih', 'Normal'), 0))} Normal · "
-                              f"Uji: {_n(sp.get(('uji', 'TB'), 0))} TB + {_n(sp.get(('uji', 'Normal'), 0))} Normal. "
-                              f"Grup kembar yang terbelah: {_n(D0['grup_bocor'])}."),
-            ("Kenapa penting", "Angka di data uji adalah satu-satunya perkiraan jujur untuk foto yang belum pernah dilihat."),
-            ("Akibat ke tahap berikutnya", "Afif, Ridlo, Arya memproses latih dan uji dengan cara sama (tanpa melihat label). "
-                                           "Wuli hanya memakai latih; Bryan hanya menilai di uji."),
+        _seksi("D · Pembersihan (Mia)", ["Langkah", "Hasil"], [
+            ["Gambar kembar (Hamming ≤ 5)", f"{_n(D0['n_pasangan_kembar'])} pasangan → {_n(D0['n_grup_kembar'])} grup, selalu satu sisi"],
+            ["Salinan identik dibuang", f"{_n(D0['n_dibuang'])} file" + (f": {', '.join(dib)}" if dib else "")],
+            ["Tidak terbaca", _n(D0["n_tidak_terbaca"])],
+            ["Diteruskan ke Afif", f"{_n(D0['n_dipakai'])} citra ({_n(nTp)} TB + {_n(nNp)} Normal)"],
+            ["Bagi 80/20 (sekali, bertingkat)", f"latih / uji: TB {lu('TB')}, Normal {lu('Normal')}; grup bocor {_n(D0['grup_bocor'])}"],
         ]),
-    ]})
-
-    # kolom file keluaran
-    kartu_csv = []
-    for nama, (isi, kol) in KOLOM_CSV.items():
-        tb_ = {"inventaris_semua.csv": inv, "pasangan_kembar.csv": pas, "pembagian.csv": bag}[nama]
-        kartu_csv.append(_kartu_dk(f"hasil\\0_data\\{nama}", f"{_n(len(tb_)) + ' baris · ' if tb_ is not None else ''}{isi}", [],
-                                   {"kolom": ["Kolom", "Arti"], "isi": [list(k) for k in kol]}))
-    contoh = None
-    if inv is not None and (inv["kelas"] == "TB").any():
-        r0 = inv[inv["kelas"] == "TB"].iloc[0]
-        contoh = {"kolom": ["Kolom", f"Contoh 1 baris ({r0['file']})"],
-                  "isi": [[c_, "" if pd.isna(r0[c_]) else str(r0[c_])] for c_ in inv.columns]}
-    data.append({"judul": "E · File catatan Mia, kolom satu per satu", "pengantar": "Semua keputusan di atas tersimpan di tiga file CSV ini.",
-                 "tabel": contoh, "kartu": kartu_csv})
-
-    data.append({"judul": "F · Serah terima ke Afif", "pengantar": "", "kartu": [
-        _kartu_dk("Yang diterima pra-proses", "1 path → 1 matriks angka", [
-            ("Masuk", "Satu baris dari pembagian.csv: path file. Label, bagian, dan grup ikut dibawa tetapi <b>tidak</b> dilihat Afif."),
-            ("Dibaca menjadi", "Matriks <code>uint8</code> 512 × 512 × 3 (atau 512 × 512 bila 1 kanal), nilai 0–255."),
-            ("Afif mengubah", "grayscale (1 kanal) → resize 256 × 256 → CLAHE → Gaussian. Fitur Arya kelak dihitung dari citra resize (sebelum CLAHE)."),
-            ("Kenapa urutannya begini", "Mia memastikan <b>foto mana</b> yang sah dipakai; Afif memastikan <b>setiap foto</b> berbentuk sama. "
-                                        "Kalau dibalik, salinan dan kebocoran sudah ikut diproses dan sulit dilacak."),
-        ]),
-    ]})
+        _seksi("E · Kolom file catatan Mia (hasil\\0_data\\)", ["File", "Kolom", "Arti"], [list(r) for r in KOLOM_CSV]),
+        _seksi("F · Yang diterima Afif", ["Masuk", "Dibaca jadi", "Diubah Afif"], [
+            ["path dari pembagian.csv", "uint8 512×512 (×3 atau ×1), 0–255", "grayscale → resize 256 → CLAHE → Gaussian"]]),
+    ]
 
     # ---------------------------------------------------------------- KELAS
     n_lat, t_lat, nm_lat = M4.get("n_latih"), M4.get("n_tb"), M4.get("n_normal")
     cw = (n_lat / (2 * t_lat), n_lat / (2 * nm_lat)) if n_lat and t_lat and nm_lat else None
-    kelas = [{"judul": "A · Apa itu kelas", "pengantar": "Kelas = jawaban yang harus ditebak model. Proyek ini hanya punya dua: TB dan Normal.",
-              "tabel": {"kolom": ["", "TB", "Normal"], "isi": [
-                  ["label y", "1 (positif: yang dicari)", "0 (negatif)"],
-                  ["file ditemukan", _n(nT), _n(nN)],
-                  ["dipakai sesudah cek kembar", _n(nTp), _n(nNp)],
-                  ["latih / uji", f"{_n(sp.get(('latih', 'TB'), 0))} / {_n(sp.get(('uji', 'TB'), 0))}",
-                   f"{_n(sp.get(('latih', 'Normal'), 0))} / {_n(sp.get(('uji', 'Normal'), 0))}"],
-                  ["segmentasi berhasil", f"{_n(q['TB']['persen_berhasil'], 1)}%" if "TB" in q else "–",
-                   f"{_n(q['Normal']['persen_berhasil'], 1)}%" if "Normal" in q else "–"],
-                  ["dipakai melatih (latih, lolos QC)", _n(t_lat), _n(nm_lat)],
-                  ["dinilai Bryan (uji, lolos QC)", _n(E.get("n_tb")), _n(E.get("n_normal"))],
-                  ["bobot kelas saat belajar", _n(cw[0], 2) if cw else "–", _n(cw[1], 2) if cw else "–"],
-                  ["sumber", ", ".join(f"{s_} {_n(v['TB'])}" for s_, v in src.items() if v.get("TB")),
-                   ", ".join(f"{s_} {_n(v['Normal'])}" for s_, v in src.items() if v.get("Normal"))]]},
-              "kartu": [
-        _kartu_dk("Kenapa TB diberi label 1", "kelas positif = yang dicari", [
-            ("Apa", "Dalam skrining, 'positif' adalah kondisi yang ingin ditemukan. Sensitivitas dihitung atas kelas ini: berapa TB yang tertangkap."),
-            ("Akibat", "Model mengeluarkan p = peluang TB. p ≥ threshold → dijawab TB (suspek, perlu tes dahak/TCM)."),
-        ]),
-        _kartu_dk("Kelas timpang", f"1 TB : {_n(nNp / nTp, 1) if nTp else '–'} Normal", [
-            ("Apa", "Jumlah kedua kelas jauh berbeda."),
-            ("Di proyek ini", f"Model malas yang selalu menjawab Normal sudah benar <b>{_pct(D0['baseline_selalu_normal'])}</b>, padahal menemukan 0 TB."),
-            ("Kenapa penting", "Akurasi saja menipu; Bryan memakai sensitivitas, spesifisitas, dan AUC."),
-            ("Akibat ke tahap berikutnya", ("Wuli memakai class_weight balanced: bobot = n / (2 × jumlah kelas itu) → "
-                                            f"TB × {_n(cw[0], 2)}, Normal × {_n(cw[1], 2)}.") if cw else "Wuli memakai class_weight balanced."),
-        ]),
-    ]}]
-
-    kelas.append({"judul": "B · Kelas TB (y = 1)", "warna": "tb",
-                  "pengantar": ("<b>Tuberkulosis</b> adalah infeksi bakteri <i>Mycobacterium tuberculosis</i> yang menular lewat percik renik saat penderita batuk "
-                                "atau bicara, dan paling sering menyerang paru. Di dataset ini, foto TB = foto pasien yang oleh sumber asalnya dinyatakan TB. "
-                                "Kelainannya berbeda-beda; satu foto bisa memiliki satu atau beberapa tanda di bawah ini. Setiap tanda dijelaskan sendiri."),
-                  "kartu": [_kartu_dk(f"{i + 1} · {nm}", ring, [("Apa yang terjadi", apa), ("Tampak di piksel", px), ("Fitur yang menangkap", ft)])
-                            for i, (nm, ring, apa, px, ft) in enumerate(TANDA_TB)]})
-    kelas.append({"judul": "C · Kelas Normal (y = 0)", "warna": "normal",
-                  "pengantar": ("<b>Normal</b> = foto yang oleh sumbernya dinyatakan tanpa kelainan paru (RSNA: kelas normal tanpa kekeruhan; "
-                                "NLM: kelompok kontrol tanpa TB). Yang terlihat hanyalah anatomi biasa. Setiap bagian dijelaskan sendiri, "
-                                "karena bagian-bagian ini juga ada di foto TB dan harus dibedakan dari kelainan."),
-                  "kartu": [_kartu_dk(f"{i + 1} · {nm}", ring, [("Apa", apa), ("Tampak di piksel / pipeline", px)])
-                            for i, (nm, ring, apa, px) in enumerate(ANATOMI_NORMAL)]})
-
+    kelas = [
+        _seksi("A · Angka per kelas", ["", "TB", "Normal"], [
+            ["label y", "1 (positif, yang dicari)", "0"],
+            ["file → dipakai", f"{_n(nT)} → {_n(nTp)}", f"{_n(nN)} → {_n(nNp)}"],
+            ["latih / uji", lu("TB"), lu("Normal")],
+            ["segmentasi berhasil", f"{_n(q['TB']['persen_berhasil'], 1)}%" if "TB" in q else "–",
+             f"{_n(q['Normal']['persen_berhasil'], 1)}%" if "Normal" in q else "–"],
+            ["melatih / dinilai (lolos QC)", f"{_n(t_lat)} / {_n(E.get('n_tb'))}", f"{_n(nm_lat)} / {_n(E.get('n_normal'))}"],
+            ["bobot kelas (balanced)", _n(cw[0], 2) if cw else "–", _n(cw[1], 2) if cw else "–"],
+        ], pengantar=f"Timpang 1 : {_n(nNp / nTp, 1) if nTp else '–'}. Model 'selalu Normal' sudah akurat "
+                     f"{_n(100 * D0['baseline_selalu_normal'], 1)}% tapi menemukan 0 TB → pakai sensitivitas, spesifisitas, AUC."),
+        _seksi("B · Kelas TB (y = 1): tanda di rontgen", ["Tanda", "Tampak", "Fitur yang menangkap"], [list(r) for r in TANDA_TB],
+               pengantar="Infeksi <i>Mycobacterium tuberculosis</i>. Satu foto bisa punya satu atau beberapa tanda.", warna="tb"),
+        _seksi("C · Kelas Normal (y = 0): anatomi biasa", ["Bagian", "Tampak", "Di pipeline"], [list(r) for r in ANATOMI_NORMAL],
+               pengantar="Tanpa kelainan paru. Bagian ini ada juga di foto TB, jadi bukan tanda penyakit.", warna="normal"),
+    ]
     if stat is not None:
-        rows = []
-        for r in stat.itertuples():
-            a_ = float(r.auc_satu_fitur)
-            arah = "TB lebih tinggi" if r.TB_median > r.Normal_median else "TB lebih rendah"
-            kuat = "kuat" if abs(a_ - .5) >= .2 else ("sedang" if abs(a_ - .5) >= .1 else "lemah")
-            rows.append([r.fitur, str(r.arti), _n(r.TB_median, 3), _n(r.Normal_median, 3), arah, _n(a_, 2), kuat])
-        kelas.append({"judul": "D · Perbedaan kedua kelas dalam angka (12 fitur, median data latih)",
-                      "pengantar": ("AUC 1 fitur: 0,5 = tidak membedakan; makin jauh dari 0,5 makin membedakan (di bawah 0,5 berarti TB cenderung lebih rendah). "
-                                    "Catatan jujur: median z-score paru hampir sama di kedua kelas (AUC ≈ 0,5) karena dinormalkan terhadap toraks; "
-                                    "perbedaan paling jelas justru di <b>tekstur</b> (homogenitas GLCM, std), <b>luas</b>, dan <b>asimetri</b> kanan-kiri."),
-                      "tabel": {"kolom": ["Fitur", "Arti", "Median TB", "Median Normal", "Arah", "AUC 1 fitur", "Daya beda"], "isi": rows},
-                      "kartu": []})
-
-    kelas.append({"judul": "E · Jebakan yang perlu disebut", "pengantar": "", "kartu": [
-        _kartu_dk("Kelas bercampur dengan sumber", "Belarus = TB saja, RSNA = Normal saja", [
-            ("Masalah", "Model bisa belajar 'foto bergaya Belarus = TB' (alat, kontras, huruf penanda) alih-alih melihat paru."),
-            ("Cara cek", f"AUC di subset NLM (punya dua kelas) = <b>{_n(E.get('auc_nlm'), 3)}</b>, hampir sama dengan AUC semua "
-                         f"({_n(E.get('auc'), 3)}) → model memang melihat paru."),
-        ]),
-        _kartu_dk("Label dari folder", "tidak diperiksa ulang", [
-            ("Masalah", "Bila ada foto yang salah folder, model belajar dari kunci jawaban yang salah. Bekas TB lama (kalsifikasi) pun ikut berlabel TB."),
-            ("Yang sudah dilakukan", f"Salinan identik berlabel beda dibuang; {_n(D0['n_kembar_beda_label'])} pasangan mirip beda label dijadikan satu grup."),
-        ]),
-        _kartu_dk("Normal ≠ seluruh populasi", "tidak ada penyakit paru lain", [
-            ("Masalah", "Dataset tidak memuat pneumonia, kanker, atau COVID. Foto dengan penyakit lain bisa dijawab TB karena paru sama-sama keruh."),
-            ("Akibat", "Hasil hanya berlaku untuk membedakan TB dari paru normal, bukan dari semua penyakit."),
-        ]),
-        _kartu_dk("TB berat lebih sering gagal segmentasi", "paru putih tidak lagi gelap", [
-            ("Masalah", (f"Segmentasi berhasil TB {_n(q['TB']['persen_berhasil'], 1)}% vs Normal {_n(q['Normal']['persen_berhasil'], 1)}%. "
-                         if "TB" in q and "Normal" in q else "") + "Foto yang gagal tidak dipakai, jadi angka evaluasi sedikit optimistis untuk kasus berat."),
-            ("Akibat", "Yang dinilai Bryan hanya foto yang lolos QC."),
-        ]),
-    ]})
+        kelas.append(_seksi("D · Beda TB vs Normal (median data latih)", ["Fitur", "TB", "Normal", "AUC 1 fitur"],
+                            [[r.fitur, _n(r.TB_median, 3), _n(r.Normal_median, 3), _n(float(r.auc_satu_fitur), 2)] for r in stat.itertuples()],
+                            pengantar="AUC 0,5 = tidak membeda. Kecerahan (median) hampir sama; beda paling jelas di tekstur, luas, asimetri."))
+    kelas.append(_seksi("E · Jebakan", ["Jebakan", "Singkatnya"], [
+        ["Kelas = sumber", f"Belarus hanya TB, RSNA hanya Normal → dicek di NLM: AUC {_n(E.get('auc_nlm'), 3)} ≈ semua {_n(E.get('auc'), 3)}"],
+        ["Label dari folder", "tidak diperiksa ulang; bekas TB pun berlabel TB"],
+        ["Tidak ada penyakit lain", "pneumonia/kanker tidak ada di data → bisa dijawab TB"],
+        ["TB berat sering gagal segmentasi", "yang gagal tidak dipakai → evaluasi sedikit optimistis"],
+    ]))
     return {"data": data, "kelas": kelas}

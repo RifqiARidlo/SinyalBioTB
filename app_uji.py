@@ -1394,16 +1394,15 @@ def tampil_dk(bagian_: str) -> None:
 
 
 with tabs[1]:
-    st.markdown("#### Data sebelum pra-proses: setiap butir dijelaskan sendiri")
-    st.caption("Apa persisnya yang diterima Afif: dataset, label, setiap sumber rumah sakit, bentuk file (format, bit, ukuran, kanal), "
-               "pembersihan oleh Mia, pembagian latih/uji, dan setiap kolom file catatan Mia.")
+    st.markdown("#### Data sebelum pra-proses")
+    st.caption("Apa yang diterima Afif, satu baris per butir.")
     belajar.dasar_kotak([1])   # dasar & rumus baku paling atas (isi sama dengan demo HTML)
     tampil_dk("data")
     belajar.materi_tahap("mia", HASIL)   # data yang dipakai, kamus simbol, simulasi mini bergerak, ilustrasi (sama dengan demo)
     kode("mia")
 
 with tabs[2]:
-    st.markdown("#### Kelas TB dan Normal: setiap kelas dan setiap tanda dijelaskan sendiri")
+    st.markdown("#### Kelas TB dan Normal")
     sp = {f"{rw['bagian']}{rw['kelas']}": rw["n"] for rw in D0["split"]}
     q = {rw["kelas"]: rw for rw in R["tahap2"] if rw["sumber"] == "SEMUA"}
     src = {}
@@ -1420,11 +1419,6 @@ with tabs[2]:
             st.markdown(f"- Jumlah file: **{f(n_, 0)}**\n- Latih / uji: {f(sp.get('latih' + kls, 0), 0)} / {f(sp.get('uji' + kls, 0), 0)}\n"
                         f"- Sumber: {', '.join(f'{k} {f(v[kls], 0)}' for k, v in src.items() if v.get(kls))}\n- Segmentasi berhasil: {f(q[kls]['persen_berhasil'], 1)}%")
             st.markdown("**Kondisi paru yang terlihat:**\n" + "\n".join(f"- {c_}" for c_ in ciri))
-    st.markdown("**Kondisi itu terlihat di angka (median data latih)**")
-    fs = [k for k in ["kanan_median", "kiri_median", "kanan_glcm_homogen", "kanan_kasar_lokal", "kanan_luas", "asim_median"] if k in STT.index]
-    st.dataframe(pd.DataFrame([{"fitur": k, "arti": arti_fitur(k), "median TB": round(STT.loc[k, "TB_median"], 3), "median Normal": round(STT.loc[k, "Normal_median"], 3),
-                                "AUC 1 fitur": round(STT.loc[k, "auc_satu_fitur"], 2)} for k in fs]), hide_index=True, width="stretch")
-    st.caption("Label diambil dari folder dataset (Tuberculosis → y = 1, Normal → y = 0). Program belajar meniru label itu dari 12 angka.")
     tampil_dk("kelas")
 
 # ================================================================ BELAJAR MENDALAM (belajar.py)
