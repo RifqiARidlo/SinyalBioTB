@@ -236,11 +236,11 @@ def _kode() -> dict:
     return kode_sumber()
 
 
-def kode(tab: str) -> None:
+def kode(tab: str, key_suffix: str = "") -> None:
     """Kode Python asli dari paket paru/ (inspect.getsource): yang tampil = yang dijalankan."""
     items = _kode().get(tab, [])
     with st.expander(f"Kode Python tahap ini ({len(items)} fungsi, diambil langsung dari paru/{items[0]['file'] if items else ''})"):
-        nm = st.selectbox("fungsi", [i["nama"] for i in items], key=f"kode_{tab}")
+        nm = st.selectbox("fungsi", [i["nama"] for i in items], key=f"kode_{tab}{key_suffix}")
         st.code(next(i["kode"] for i in items if i["nama"] == nm), language="python")
 
 
@@ -275,7 +275,7 @@ def model_dan_ringkasan():
     r = json.loads((HASIL / "ringkasan.json").read_text(encoding="utf-8"))
     st_f = pd.read_csv(HASIL / "3_fitur" / "statistik_fitur_latih.csv")
     sk = pd.read_csv(HASIL / "5_evaluasi" / "skor_uji.csv")
-    bag = pd.read_csv(HASIL / "0_data" / "pembagian.csv", usecols=["file", "kelas", "bagian"])
+    bag = pd.read_csv(HASIL / "0_data" / "pembagian.csv", usecols=["file", "kelas", "bagian", "sumber", "grup"])
     return m, r, st_f, sk, bag
 
 
@@ -486,16 +486,16 @@ TAHAP = [
     dict(t="Otsu 2 → piksel gelap", who="Ridlo", a=hl, b=seg["gelap"], bin_a=False, bin_b=True, lab_a="citra halus 0–255", lab_b=f"gelap = piksel ≤ t₂ = {o2['t']} di kotak", box=True,
          apa=f"Otsu dihitung ulang hanya di dalam kotak, sehingga t₂ = {o2['t']} memisahkan paru (gelap, berisi udara) dari tulang dan jantung (terang). 256 kemungkinan nilai menjadi 2 nilai. Udara di samping tubuh ikut terpilih: {seg['n_komponen']['gelap']} potongan.",
          rumus="gelap = 1 bila piksel ≤ t₂ dan di dalam kotak toraks", hitung=hit_o2),
-    dict(t="Kupas tepi + buang udara luar", who="Ridlo", a=seg["gelap"], b=seg["tanpa_udara"], bin_a=True, bin_b=True, lab_a="gelap (Otsu 2)", lab_b="kandidat paru", box=True,
-         apa=f"Membersihkan noise: dari setiap sisi kotak program berjalan ke dalam; piksel gelap sebelum menabrak dinding dada adalah udara di luar tubuh dan dibuang. Lalu erosi radius {C.ERODE_RADIUS} memutus sambungan tipis, dan potongan yang menempel panjang di tepi kotak dibuang ({seg['n_komponen']['udara']} potongan). Sisa {seg['n_komponen']['kandidat']} kandidat paru.",
-         rumus=f"kupas: telusuri dari tepi; selama gelap → buang (atas/bawah maks {int(C.KUPAS_MAKS_ATAS_BAWAH * 100)}% tinggi kotak)\nerosi lingkaran r = {C.ERODE_RADIUS}; udara luar: sentuhan tepi > {C.AIR_CONTACT_RATIO} × √luas",
-         hitung=hit_mask(seg["gelap"], seg["tanpa_udara"])),
-    dict(t="Closing + 2 terbesar", who="Ridlo", a=seg["tanpa_udara"], b=seg["dua_terbesar"], bin_a=True, bin_b=True, lab_a="kandidat paru", lab_b="1 potongan kanan + 1 kiri", box=True,
-         apa=f"Closing (dilasi lalu erosi, r = {C.CLOSE_RADIUS}) menyambung potongan paru yang terpotong bayangan iga. Lalu diambil potongan terbesar di kiri dan di kanan garis tengah; sisanya dibuang sebagai noise.",
-         rumus="closing = erosi(dilasi(masker)); label potongan terhubung → terbesar per sisi garis tengah", hitung=hit_mask(seg["tanpa_udara"], seg["dua_terbesar"])),
-    dict(t="Isi lubang → masker paru", who="Ridlo", a=seg["dua_terbesar"], b=seg["paru"], bin_a=True, bin_b=True, lab_a="2 potongan terbesar", lab_b=f"masker akhir ({pc(seg['luas_paru'])} citra)", warna=True,
-         apa=f"Lubang di dalam paru ditutup (biasanya bercak TB yang terang, jadi bagian sakit ikut terhitung). QC: 2 paru, luas {int(C.LUNG_AREA_RANGE[0] * 100)}–{int(C.LUNG_AREA_RANGE[1] * 100)}% → {'lolos' if seg['ok'] else 'gagal: ' + seg['alasan']}.",
-         rumus="isi lubang: daerah 0 yang tidak tersambung ke tepi → 1", hitung=hit_mask(seg["dua_terbesar"], seg["paru"])),
+    dict(t="Bersihkan tepi → masker paru", who="Ridlo", a=seg["gelap"], b=seg["paru"], bin_a=True, bin_b=True, lab_a="gelap (Otsu 2)",
+         lab_b=f"masker akhir ({pc(seg['luas_paru'])} citra)", warna=True,
+         apa=f"Tiga pembersihan berurutan di dalam kotak toraks. (1) Kupas tepi: dari setiap sisi program berjalan ke dalam; piksel gelap sebelum menabrak dinding dada adalah udara luar dan dibuang, lalu erosi radius {C.ERODE_RADIUS} memutus sambungan tipis dan potongan yang menempel panjang di tepi kotak ikut dibuang ({seg['n_komponen']['udara']} potongan, sisa {seg['n_komponen']['kandidat']} kandidat paru). "
+             f"(2) Closing (dilasi lalu erosi, r = {C.CLOSE_RADIUS}) menyambung potongan yang terputus bayangan iga, lalu diambil 1 potongan terbesar di kiri dan 1 di kanan garis tengah. "
+             f"(3) Lubang di dalam paru ditutup (biasanya bercak TB yang terang, jadi bagian sakit ikut terhitung). QC: 2 paru, luas {int(C.LUNG_AREA_RANGE[0] * 100)}–{int(C.LUNG_AREA_RANGE[1] * 100)}% → {'lolos' if seg['ok'] else 'gagal: ' + seg['alasan']}.",
+         rumus=f"kupas: telusuri dari tepi; selama gelap → buang (atas/bawah maks {int(C.KUPAS_MAKS_ATAS_BAWAH * 100)}% tinggi kotak)\n"
+               f"erosi lingkaran r = {C.ERODE_RADIUS}; udara luar: sentuhan tepi > {C.AIR_CONTACT_RATIO} × √luas\n"
+               "closing = erosi(dilasi(masker)); label potongan terhubung → terbesar per sisi garis tengah\n"
+               "isi lubang: daerah 0 yang tidak tersambung ke tepi → 1",
+         hitung=hit_mask(seg["gelap"], seg["paru"])),
 ]
 
 
@@ -593,7 +593,7 @@ def klik_grid(nilai_warna: np.ndarray, warna, domain, nama_key: str, sorot_r: in
 # ---------------------------------------------------------------- 10 · z-score
 def tahap_z() -> None:
     kot, z, mu, sd, F = seg["kotak"], ex["z"], ex["mu_toraks"], ex["sd_toraks"], r["fitur"]
-    judul("Tahap 10 · z-score relatif toraks",
+    judul("Tahap 9 · z-score relatif toraks",
           "Setiap foto punya terang yang berbeda. Kecerahan paru dibandingkan dengan rata-rata **tubuhnya sendiri** (kotak toraks), "
           "jadi yang dinilai adalah \"paru lebih putih dari tubuhnya atau tidak\".")
     kunci([[f(mu, 1), "μ: rata-rata kotak toraks", ""], [f(sd, 1), "σ: simpangan baku kotak toraks", ""],
@@ -726,7 +726,7 @@ def gambar_glcm4(asli: np.ndarray, lv: np.ndarray, M: np.ndarray, G: np.ndarray)
 
 def tahap_glcm() -> None:
     F = r["fitur"]
-    judul("Tahap 11 · GLCM: pasangan piksel bertetangga",
+    judul("Tahap 10 · GLCM: pasangan piksel bertetangga",
           f"GLCM (*Gray-Level Co-occurrence Matrix*) menghitung **berapa kali level i bersebelahan dengan level j**. "
           f"Program memakai level = piksel // {LEV} ({C.GLCM_LEVELS} level), jarak 1 piksel, 4 arah, hanya di dalam paru. "
           "Diagonal terang = tetangga mirip = tekstur halus.")
@@ -770,7 +770,7 @@ def tahap_kasar() -> None:
     kas, sd, F = ex["kasar"], ex["sd_toraks"], r["fitur"]
     W, hw = C.LOCAL_WIN, C.LOCAL_WIN // 2
     vmax = batas_kasar()
-    judul("Tahap 12 · Kekasaran lokal",
+    judul("Tahap 11 · Kekasaran lokal",
           f"Seberapa **belang** daerah kecil di sekitar setiap piksel: simpangan baku (std) jendela {W}×{W}. "
           "Ada bintik, nodul, atau kavitas kecil → std besar.")
     kunci([[f(F["kanan_kasar_lokal"], 3), "kekasaran paru kanan", ""], [f(F["kiri_kasar_lokal"], 3), "kekasaran paru kiri", ""],
@@ -824,9 +824,9 @@ def rincian_fitur(k: str) -> str:
 
 def tahap_fitur12() -> None:
     F = r["fitur"]
-    judul("Tahap 13 · 12 fitur",
+    judul("Tahap 12 · 12 fitur",
           "Ribuan piksel paru diringkas menjadi **12 angka**: 5 per paru (median z, std, homogenitas, kekasaran, luas) + 2 asimetri. "
-          "Hanya 12 angka ini yang dibaca model di tahap 14.")
+          "Hanya 12 angka ini yang dibaca model di tahap 13.")
     top3 = STAT.assign(k=(STAT["auc_satu_fitur"] - .5).abs()).nlargest(3, "k")
     kunci([["12 angka", "5 per paru + 2 asimetri", ""]] + [[rw.fitur.replace("_", " "), f"AUC 1 fitur {f(rw.auc_satu_fitur, 2)}",
                                                              "tb" if rw.auc_satu_fitur >= .5 else "nr"] for rw in top3.itertuples()])
@@ -874,7 +874,7 @@ def tahap_fitur12() -> None:
         st.caption("Kotak = kuartil 25–75%, garis = persentil 5–95%, garis putih = median.")
 
 
-# ---------------------------------------------------------------- 14a... · logistic regression per sub-langkah (Wuli)
+# ---------------------------------------------------------------- 13a... · logistic regression per sub-langkah (Wuli)
 def langkah_lr() -> list[dict]:
     """Teks bersama dengan demo HTML (materi.lr_langkah); angkanya dari ringkasan.json dan bobot_model.csv."""
     bobot = pd.read_csv(HASIL / "4_model" / "bobot_model.csv").to_dict("records")
@@ -882,7 +882,7 @@ def langkah_lr() -> list[dict]:
 
 
 def tahap_lr(q: dict) -> None:
-    st.subheader(f"Tahap 14{q['kode']} · {q['judul']} (Wuli)")
+    st.subheader(f"Tahap 13{q['kode']} · {q['judul']} (Wuli)")
     st.info(f"**Analogi.** {q['analogi']}")
     st.markdown("<ul>" + "".join(f"<li>{t}</li>" for t in q["isi"]) + "</ul>", unsafe_allow_html=True)
     k = q["kode"]
@@ -926,18 +926,80 @@ def tahap_lr(q: dict) -> None:
     st.markdown("\n".join(f"- [{j}]({u}): {c}" for j, u, c in (materi.LR_SUMBER[x] for x in q["sumber"])))
 
 
+# ---------------------------------------------------------------- 1 · Data (Mia) dan 14 · Evaluasi (Bryan): level dataset/data-uji, bukan per piksel
+def tahap_mia() -> None:
+    st.subheader("Tahap 1 · Data: dari mana rontgen ini berasal")
+    st.caption("paru/tahap0_data.py · Mia")
+    st.markdown("Sebelum tahap lain berjalan, Mia memastikan datasetnya bersih: salinan identik dibuang, lalu sisanya dibagi 80/20 **sekali** "
+                "(bertingkat per kelas, foto kembar selalu di sisi yang sama) supaya data uji yang dinilai Bryan di tahap 14 belum pernah dilihat model.")
+    kunci([[f(D0["n_dipakai"], 0), f"citra dipakai (dari {f(D0['n_file'], 0)} file)", ""],
+           [f(D0["n_dibuang"], 0), "salinan identik dibuang (pHash + Hamming)", ""],
+           [pc(D0["baseline_selalu_normal"]), "akurasi model \"selalu Normal\": menipu, TB tertangkap 0%", "tb"],
+           ["ADA" if D0["grup_bocor"] else "0", "grup kembar yang bocor ke sisi lain", "tb" if D0["grup_bocor"] else "ok"]])
+    if hit.empty:
+        st.info("Rontgen ini diunggah langsung dan tidak ada di dataset Kaggle, jadi tidak tercatat di `pembagian.csv`: tidak ada info kelas/latih-uji/kembar dari tahap ini.")
+    else:
+        row = hit.iloc[0]
+        sm = int((BAGIAN["grup"] == row["grup"]).sum())
+        st.markdown("**Rontgen ini di pembagian Mia:**")
+        kunci([[row["bagian"], "masuk data", "tb" if row["bagian"] == "uji" else ""],
+               [row["kelas"], "kelas berlabel dataset", "tb" if row["kelas"] == "TB" else "nr"],
+               [str(row.get("sumber", "–")), "rumah sakit / sumber", ""],
+               [f(sm, 0), "citra dalam grup kembar yang sama (termasuk ini)" if sm > 1 else "tidak punya kembar di dataset", ""]])
+        if sm > 1:
+            st.caption(f"Rontgen ini punya {sm - 1} 'saudara' (hampir identik, jarak Hamming ≤ {C.HAMMING_MAX}) di dataset; union-find menaruh semuanya di sisi latih/uji yang sama supaya tidak bocor.")
+    kode("mia", "_pipa")
+
+
+def tahap_bryan() -> None:
+    st.subheader("Tahap 14 · Evaluasi: posisi rontgen ini di data uji")
+    st.caption("paru/tahap5_evaluasi.py · Bryan")
+    if P is None:
+        st.warning("Tidak ada skor untuk dinilai: segmentasi gagal (paru kanan atau kiri tidak ditemukan).")
+        kode("bryan", "_pipa")
+        return
+    c, _ = evaluasi_md(SKOR, THR)
+    st.markdown(f"Skor rontgen ini dibandingkan dengan ambang yang dipakai menilai {f(E['n_uji'], 0)} citra data uji "
+                f"({f(E['n_tb'], 0)} TB, {f(E['n_normal'], 0)} Normal). Ambang dipilih di data **latih** untuk sensitivitas "
+                f"{pc(M4['sens_latih'])}; di data uji yang belum pernah dilihat model, tercapai {pc(E['sensitivitas'])}.")
+    kunci([[f(P["p"], 4), "peluang TB rontgen ini", "tb" if P["keputusan"] == "TB" else "nr"],
+           [f(THR, 4), "ambang keputusan", ""],
+           [lab or "tidak diketahui", "label asli", "tb" if lab == "TB" else ("nr" if lab else "")],
+           ["–" if benar is None else ("benar" if benar else "salah"), "keputusan model vs label asli", "ok" if benar else ("" if benar is None else "tb")]])
+    if bagian == "latih":
+        st.warning("Rontgen ini termasuk data LATIH: tidak ikut dihitung di AUC/akurasi/sensitivitas/spesifisitas di bawah (model sudah pernah melihatnya).")
+    fig, ax = gambar(6, 2.2)
+    for nm, c_ in (("TB", PINK), ("Normal", NBLUE)):
+        ax.hist(SKOR.loc[SKOR["kelas"] == nm, "skor"], bins=30, range=(0, 1), alpha=.6, color=c_, label=nm)
+    ax.axvline(THR, color=WARN, lw=2, ls="--")
+    ax.axvline(P["p"], color="white", lw=2)
+    ax.legend(fontsize=8)
+    ax.set_title("Sebaran skor data uji; garis putih = rontgen ini", fontsize=9)
+    tampil(fig)
+    legenda([("box", PINK, "TB (data uji)"), ("box", NBLUE, "Normal (data uji)"), ("line", WARN, "ambang"), ("line", "#ffffff", "rontgen ini")])
+    st.markdown(f"**Confusion matrix data uji**: TP {c['TP']} · FN {c['FN']} · TN {c['TN']} · FP {c['FP']} → "
+                f"AUC {f(E['auc'])}, akurasi {pc(E['akurasi'])}, sensitivitas {pc(E['sensitivitas'])}, spesifisitas {pc(E['spesifisitas'])}.")
+    st.caption("Rincian confusion matrix, kurva ROC, bootstrap CI, dan AUC per sumber ada di tab 5.")
+    kode("bryan", "_pipa")
+
+
 with tabs[0]:
     belajar.dasar_kotak([0])   # dasar & rumus baku paling atas (isi sama dengan demo HTML)
-    TAHAP_ARYA = [("10 · z-score", tahap_z), ("11 · GLCM", tahap_glcm), ("12 · Kekasaran lokal", tahap_kasar), ("13 · 12 fitur", tahap_fitur12)]
-    nama_t = [f"{i + 1} · {t['t']}" for i, t in enumerate(TAHAP)] + [n_ for n_, _ in TAHAP_ARYA]
-    LR_SUB = {f"14{q['kode']} · {q['judul']}": q for q in langkah_lr()}
-    nama_t += list(LR_SUB)
-    kunci([["14 tahap", "urutan sama untuk setiap gambar; tahap 14 dipecah per sub-langkah", ""], ["0–255 → 0/1", "Otsu mengubah abu-abu menjadi masker", "tb"],
+    TAHAP_MIA = [("1 · Data", tahap_mia)]
+    TAHAP_ARYA = [("9 · z-score", tahap_z), ("10 · GLCM", tahap_glcm), ("11 · Kekasaran lokal", tahap_kasar), ("12 · 12 fitur", tahap_fitur12)]
+    TAHAP_BRYAN = [("14 · Evaluasi", tahap_bryan)]
+    LR_SUB = {f"13{q['kode']} · {q['judul']}": q for q in langkah_lr()}
+    n_mia, n_tahap, n_arya, n_lr = len(TAHAP_MIA), len(TAHAP), len(TAHAP_ARYA), len(LR_SUB)
+    nama_t = ([n_ for n_, _ in TAHAP_MIA] + [f"{i + 1 + n_mia} · {t['t']}" for i, t in enumerate(TAHAP)]
+              + [n_ for n_, _ in TAHAP_ARYA] + list(LR_SUB) + [n_ for n_, _ in TAHAP_BRYAN])
+    kunci([["14 tahap", "urutan sama untuk setiap gambar; tahap 13 (LR) dipecah per sub-langkah", ""], ["0–255 → 0/1", "Otsu mengubah abu-abu menjadi masker", "tb"],
            [f(int(seg["paru"].sum()), 0), "piksel paru di masker akhir", "nr"], ["–" if P is None else pc(P["p"]), "peluang TB rontgen ini", "tb" if P and P["keputusan"] == "TB" else "nr"]])
     pil = st.radio("Pilih tahap", nama_t, horizontal=True, key="tahap")
     i_t = nama_t.index(pil)
-    if i_t < len(TAHAP):
-        T = TAHAP[i_t]
+    if i_t < n_mia:
+        TAHAP_MIA[i_t][1]()
+    elif i_t < n_mia + n_tahap:
+        T = TAHAP[i_t - n_mia]
         st.subheader(f"Tahap {pil} ({T['who']})")
         st.markdown(T["apa"])
 
@@ -1025,15 +1087,17 @@ with tabs[0]:
             if T["bin_a"] == T["bin_b"]:
                 m3.caption("selisih output − input")
                 m3.table(matriks(b.astype(int) - aa.astype(int), cx, cy, 7, selisih=True))
-    elif i_t < len(TAHAP) + len(TAHAP_ARYA):
+    elif i_t < n_mia + n_tahap + n_arya:
         if not ada_paru:
             st.subheader(f"Tahap {pil} (Arya)")
             st.warning("Fitur tidak bisa dihitung: paru kanan atau kiri tidak ditemukan.")
         else:
-            st.caption("Masker paru dipakai sebagai cetakan di atas citra **resize** (bukan CLAHE). Tahap 10–12 membuat peta per piksel, tahap 13 meringkasnya menjadi 12 angka.")
-            TAHAP_ARYA[i_t - len(TAHAP)][1]()
-    else:
+            st.caption("Masker paru dipakai sebagai cetakan di atas citra **resize** (bukan CLAHE). Tahap 9–11 membuat peta per piksel, tahap 12 meringkasnya menjadi 12 angka.")
+            TAHAP_ARYA[i_t - n_mia - n_tahap][1]()
+    elif i_t < n_mia + n_tahap + n_arya + n_lr:
         tahap_lr(LR_SUB[pil])
+    else:
+        TAHAP_BRYAN[i_t - n_mia - n_tahap - n_arya - n_lr][1]()
     with st.expander("Pembanding: tahapan deep learning (CNN), tidak dipakai di sini"):
         st.markdown("\n".join([
             "Deep learning (CNN) tidak dipakai karena tujuan tugas ini pipeline yang setiap langkahnya bisa dihitung tangan. "

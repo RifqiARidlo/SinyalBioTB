@@ -189,7 +189,7 @@ UJIAN_TAHAP = [
     [
         "Pipeline",
         "semua",
-        "Tab Pipeline: 11 tahap untuk 1 gambar (input vs output, matriks, peta selisih, hitungan), funnel semua gambar, pembanding CNN",
+        "Tab Pipeline: 14 tahap untuk 1 gambar, semua 6 orang kebagian giliran (1 Mia, 2–8 Afif+Ridlo, 9–12 Arya, 13 Wuli, 14 Bryan); input vs output, matriks, peta selisih, hitungan, funnel semua gambar, pembanding CNN",
         "Satu alur yang sama untuk setiap gambar"
     ],
     [
@@ -720,7 +720,7 @@ KENAPA_TAHAP = {
 }
 
 
-# ================================================================ Wuli: logistic regression dipecah per sub-langkah (11a... di demo, 14a... di aplikasi)
+# ================================================================ Wuli: logistic regression dipecah per sub-langkah (11a... di demo, 13a... di aplikasi)
 # (judul, alamat, catatan). Tiap tautan dibuka dan dicocokkan isinya pada 3 Desember 2026.
 LR_SUMBER = {
     "sk_lr": ("scikit-learn 1.9.1: LogisticRegression", "https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.LogisticRegression.html",
