@@ -1143,6 +1143,8 @@ with tabs[2]:
            "Otsu mencoba semua batas t dari 0 sampai 255 dan memilih yang membuat kelompok gelap dan terang paling terpisah.",
            "Otsu 1 di seluruh citra → tubuh dan <b>kotak toraks</b>. Otsu 2 di dalam kotak → paru.",
            "Noise dibersihkan: daerah gelap di luar dinding dada dikupas, potongan kecil dibuang, lubang ditutup."])
+    import rincian_ridlo
+    rincian_ridlo.tampilkan_st(pre, seg, nama)   # hitungan nyata Otsu 1, M1, M2, Otsu 2, M3–M8 + gambar (sama dengan demo)
     belajar.materi_masking(BL, "app")    # data yang dipakai, kamus simbol, animasi M1–M8
     st.markdown("**Animasi Otsu: geser t, lihat piksel mana yang dianggap gelap**")
     mode = st.radio("Otsu", ["Otsu 2 · dalam kotak toraks", "Otsu 1 · seluruh citra"], horizontal=True, key="omode")
