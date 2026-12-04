@@ -20,13 +20,17 @@ Kedua pintu masuk berisi penjelasan yang **sama** (satu sumber teks: `materi.py`
 | 🎞️ Simulasi bergerak (▶ Putar): Otsu mencoba t satu per satu, profil dijumlah kolom demi kolom, jendela + bergeser piksel demi piksel (erosi/dilasi/closing), kupas tepi berjalan dari 4 sisi, nomor potongan menyebar, air dari tepi mencari lubang; angka hitungan berubah tiap bingkai | tab Ridlo (▶ Putar, geser bingkai, klik piksel = lompat) | tab 2 Segmentasi + bab 4b (▶ Putar, geser bingkai) |
 | Masking lengkap M1–M8 (rumus per komponen + angka + alasan) | tab Ridlo | tab 2 Segmentasi + bab 4b |
 | 📒 Hitungan nyata Ridlo (Otsu 1, M1, M2, Otsu 2, M3–M8): tujuan, aturan berurutan, angka rontgen ini dimasukkan ke rumus (n, Σ, rata-rata μ, varians σ², total, σ²_W + σ²_B = σ_T²), tabel Otsu di beberapa t, cara garis tengah dicari dan dicek, gambar + grafik | tab Ridlo | tab 2 Segmentasi |
+| 🔍 Tab Pipeline tahap 5–9 dirinci per langkah tab Ridlo (5 = Otsu 1 + M1 + M2, 6 = Otsu 2 + M3, 7 = M4 + M5a–c, 8 = M6 + M7, 9 = M8): gambar sebelum, sesudah, perubahan, angka rontgen ini, aturan, hitungan di titik yang diklik | tab Pipeline (di bawah tahap 5–9) | tab 0 Pipeline (di bawah tahap 5–9) |
 | 🔎 Data apa yang dipakai + 📖 kamus simbol untuk **Mia, Afif, Arya, Wuli, Bryan** (alur langkah: data masuk → yang dihitung → keluaran; 12–13 simbol per orang) | tab tiap orang | tab 1 Afif, 3 Arya, 4 Wuli, 5 Bryan, Kelas & kondisi paru (Mia) |
 | 🎞️ Simulasi hitung tangan bergerak per orang (data mini, ▶ Putar, geser bingkai, klik kotak = lompat): **Mia** 20 citra mini 8×8 → DCT, bit sidik, Hamming, pasangan identik/mirip, grup, split 80/20 · **Afif** RGB 32×32 → grayscale, resize 2×2, histogram + clip + CDF CLAHE, Gaussian → dan ↓ · **Arya** μ σ toraks, z-score, median, std, GLCM 4 arah, homogenitas, kasar lokal, 12 fitur · **Wuli** 12 citra, standardisasi, gradient descent garis keputusan + loss, sigmoid, threshold · **Bryan** 12 citra uji, confusion matrix, metrik, ROC, AUC pasangan, bootstrap, AUC per sumber | tab tiap orang | tab yang sama (pemutar yang sama persis) |
 | 🖼️ Ilustrasi semua langkah sekaligus (hasil akhir tiap langkah) untuk Mia, Afif, Arya, Wuli, Bryan | tab tiap orang | tab yang sama (expander) |
 | 🎯 Kenapa tahap ini dilakukan + kenapa setiap langkah + 📥 data yang dihitung (masuk → hitung → keluar), untuk keenam orang termasuk Ridlo | di setiap simulasi | di setiap simulasi |
 | 🎬 Video simulasi per orang (Mia, Afif, Arya, Wuli, Bryan; ±2–3 menit: kartu 'kenapa tahap ini', lalu tiap langkah dengan kenapa, data, rumus, animasi) + poster semua langkah | tab tiap orang (video dari `hasil\video\`) | tab yang sama: putar file atau tombol "Buat video MP4" |
 | 🖱️ Klik gambar = pilih titik piksel yang diperiksa | tab Pipeline (klik gambar) | semua gambar bertanda kotak merah muda di tab 0–5: klik → slider x, y ikut pindah |
+| 🗂️ **Data sebelum pra-proses** (asal data, sumber, bentuk file, pembersihan Mia, kolom CSV, yang diterima Afif) dan **Kelas TB & Normal** (angka per kelas, tanda TB, anatomi normal, 12 fitur, jebakan); ringkas, 1 baris per butir, teks dari `materi.data_kelas` | tab Data, tab Kelas (sebelum Afif; tombol di atas juga membuka tab ini) | tab Data sebelum pra-proses, tab Kelas TB & Normal (sebelum tab 1 Afif) |
 | 🎓 Panduan ujian (tanya-jawab per orang) | tab Panduan Ujian | tab 🎓 Panduan ujian |
+
+**Demo tanpa dataset**: bila hanya teks/tampilan yang berubah, `python -m paru.demo --ulang` membangun ulang `hasil\demo_paru.html` dari data yang sudah tertanam di dalamnya (gambar & angka tetap).
 
 **Video + poster**: menu 6 membuat `hasil\video\masking_<nama>.mp4` (±70 detik, 14 adegan) dan `ilustrasi_masking_<nama>.png` (semua langkah dalam 1 gambar) untuk 2 contoh demo; bisa diputar di PowerPoint.
 Menu 6 juga membuat `hasil\video\simulasi_<mia|afif|arya|wuli|bryan>.mp4` dan `ilustrasi_simulasi_<...>.png` (`python alat\buat_video_tahap.py`, bisa `--tahap afif`). Semua video bisa diputar di PowerPoint,
@@ -57,7 +61,7 @@ Setiap tab juga menampilkan potongan kode Python yang benar-benar dijalankan. Ta
 | Menu | Isi |
 |---|---|
 | 1 | Demo semua tahap di browser (`hasil\demo_paru.html`) |
-| 2 | Aplikasi uji (localhost:8501): drag-and-drop satu rontgen atau pilih dari `data_uji_holdout\`. Kartu SUSPEK TB / Tidak suspek, lalu tab 0 Pipeline 14 tahap (semua 6 orang kebagian giliran): 1 Data (Mia), 2–5 Pra-proses (Afif), 6–8 Segmentasi Otsu (Ridlo, dipadatkan dari 5 jadi 3 langkah), 9–12 Fitur dipecah per langkah: z-score, GLCM, kekasaran lokal, 12 fitur (Arya), 13a–13m Keputusan LR per sub-langkah (Wuli), 14 Evaluasi (Bryan) — dengan heatmap yang bisa diklik (input vs output, matriks 7×7, peta selisih, rumus, hitungan di titik yang dipilih slider x/y). Lalu tab 1 Pra-proses, 2 Segmentasi Otsu (slider t + histogram σ²_B), 3 Fitur, 4 Keputusan LR (kalkulator y), 5 Evaluasi AUC & akurasi (slider threshold, ROC), Kelas & kondisi paru, dan **📚 Belajar mendalam** (12 bab, lihat di bawah). Setiap tab punya kode Python aslinya |
+| 2 | Aplikasi uji (localhost:8501): drag-and-drop satu rontgen atau pilih dari `data_uji_holdout\`. Kartu SUSPEK TB / Tidak suspek, lalu tab 0 Pipeline 14 tahap + 0 Data (Mia) dan 15 Evaluasi (Bryan): 1–4 Pra-proses (Afif), 5–9 Segmentasi Otsu (Ridlo, dirinci per langkah M), 10–13 Fitur dipecah per langkah: z-score, GLCM, kekasaran lokal, 12 fitur (Arya), 14 Keputusan LR (Wuli) — dengan heatmap yang bisa diklik (input vs output, matriks 7×7, peta selisih, rumus, hitungan di titik yang dipilih slider x/y). Lalu tab 1 Pra-proses, 2 Segmentasi Otsu (slider t + histogram σ²_B), 3 Fitur, 4 Keputusan LR (kalkulator y), 5 Evaluasi AUC & akurasi (slider threshold, ROC), Kelas & kondisi paru, dan **📚 Belajar mendalam** (12 bab, lihat di bawah). Setiap tab punya kode Python aslinya |
 | 3 | Jalankan pipeline penuh dengan dataset asli (±1–3 menit) |
 | 4 | Uji instalasi dengan 160 rontgen sintetis (±30 detik) |
 | 5 | Bungkus folder menjadi ZIP untuk dibagikan |
@@ -83,7 +87,7 @@ File bersama: `paru/config.py` (semua parameter + alasan), `paru/satu_citra.py` 
 Materi belajar (tidak mengubah pipeline): `materi.py` (teks bersama), `simulasi_masking.py` (simulasi Ridlo 28×28),
 `simulasi_tahap.py` (simulasi mini Mia/Afif/Arya/Wuli/Bryan; memanggil fungsi pipeline yang sama dan dicek dengan assert),
 `simulasi_pemutar.js` (satu pemutar untuk demo dan aplikasi), `komponen/klik_citra/` (gambar yang bisa diklik di aplikasi),
-`rincian_ridlo.py` (hitungan nyata Ridlo per rontgen), `video_tahap.py` + `alat/buat_video_tahap.py` (video simulasi per orang); teks "kenapa" ada di `materi.py` (`KENAPA_TAHAP`).
+`rincian_ridlo.py` (hitungan nyata Ridlo per rontgen), `pipa_ridlo.py` (tahap 5–9 di tab Pipeline dirinci per langkah M), `video_tahap.py` + `alat/buat_video_tahap.py` (video simulasi per orang); teks "kenapa" ada di `materi.py` (`KENAPA_TAHAP`).
 
 ## Hasil saat ini (data uji, 806 citra)
 
