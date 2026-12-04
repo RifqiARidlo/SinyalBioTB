@@ -98,7 +98,10 @@ DASAR = [
       r"J(w,b) = \frac{1}{2}\lVert w\rVert^2 + C\sum_{n} c_{y_n}\Big[-y_n\ln p_n - (1-y_n)\ln(1-p_n)\Big],\qquad c_k = \frac{N}{2\,N_k}"],
      f"x̄, s = rata-rata & sd fitur di data latih; C = {C.LR_C}; c_k = bobot kelas <i>balanced</i>; "
      f"threshold dipilih di data latih supaya sensitivitas ≥ {C.TARGET_SENSITIVITY:.0%}.",
-     "Cox (1958) regresi logistik; Hastie, Tibshirani & Friedman <i>Elements of Statistical Learning</i> bab 4.4; scikit-learn (lbfgs)."),
+     "<a href='https://academic.oup.com/jrsssb/article/20/2/215/7027376' target='_blank'>Cox, D. R. (1958), The Regression Analysis of Binary "
+     "Sequences, JRSS B 20(2): 215–232</a> (regresi untuk data 0/1; hanya abstraknya yang diperiksa, pemakaian model logistik di teks penuh "
+     "belum terverifikasi); <a href='https://hastie.su.domains/ElemStatLearn/' target='_blank'>Hastie, Tibshirani &amp; Friedman, <i>The Elements of "
+     "Statistical Learning</i>, edisi 2 (2009)</a> bab 4.4 Logistic Regression; scikit-learn (lbfgs)."),
     ("Kinerja diukur di data uji yang tidak pernah dilihat saat latihan. AUC = peluang skor TB acak lebih tinggi dari skor Normal acak "
      "(setara uji Mann–Whitney). Ketidakpastian diukur dengan bootstrap.",
      [r"\text{AUC} = \frac{1}{n_1 n_0}\sum_{i\in TB}\sum_{j\in N}\Big(\mathbf{1}[s_i > s_j] + \tfrac{1}{2}\mathbf{1}[s_i = s_j]\Big)",

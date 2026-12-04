@@ -32,6 +32,7 @@ import materi  # noqa: E402
 import simulasi_masking as SM  # noqa: E402
 import simulasi_tahap as ST  # noqa: E402
 import rincian_ridlo as RR  # noqa: E402
+import pipa_ridlo as PR  # noqa: E402
 
 TEMPLATE = Path(__file__).with_name("demo_template.html")
 
@@ -250,6 +251,7 @@ def data_sampel(row: pd.Series, model: dict) -> dict:
         "otsu2": {k2: _r(seg["otsu"][k2]) for k2 in ("t", "w0", "w1", "mu0", "mu1", "eta")},
         "masking": rincian_masking(seg),
         "buku_ridlo": RR.untuk_demo(pre, seg),   # hitungan nyata Otsu 1, M1, M2, Otsu 2, M3-M8 + gambar (sama dengan aplikasi)
+        "pipa_ridlo": PR.untuk_demo(pre, seg),   # tab Pipeline tahap 5-9 dirinci per langkah M (sama dengan tab Ridlo)
         "animasi": _animasi(pre, seg),
         "n_komponen": seg["n_komponen"], "luas": _r(seg["luas_paru"]), "ok": bool(seg["ok"]), "alasan": seg["alasan"],
         "fitur": {f: _r(v, 5) for f, v in r["fitur"].items()}, "mu_toraks": _r(extra["mu_toraks"], 3),
