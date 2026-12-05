@@ -54,3 +54,5 @@ urllib3==2.8.0
 uvicorn==0.54.0
 watchdog==7.1.1
 websockets==17.4
+python-docx==1.2.0
+lxml==6.2.1

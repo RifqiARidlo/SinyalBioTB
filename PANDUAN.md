@@ -88,6 +88,7 @@ Materi belajar (tidak mengubah pipeline): `materi.py` (teks bersama), `simulasi_
 `simulasi_tahap.py` (simulasi mini Mia/Afif/Arya/Wuli/Bryan; memanggil fungsi pipeline yang sama dan dicek dengan assert),
 `simulasi_pemutar.js` (satu pemutar untuk demo dan aplikasi), `komponen/klik_citra/` (gambar yang bisa diklik di aplikasi),
 `rincian_ridlo.py` (hitungan nyata Ridlo per rontgen), `pipa_ridlo.py` (tahap 5–9 di tab Pipeline dirinci per langkah M), `video_tahap.py` + `alat/buat_video_tahap.py` (video simulasi per orang); teks "kenapa" ada di `materi.py` (`KENAPA_TAHAP`).
+Laporan akhir (tidak mengubah pipeline): `alat/laporan_gambar.py` (gambar, mutual information, top-k fitur, tabel semua pasien) lalu `alat/buat_laporan.py` → `hasil/laporan/Laporan_Akhir_TBChestXray.docx` + `.pdf` (PDF lewat MS Word).
 
 ## Hasil saat ini (data uji, 806 citra)
 
